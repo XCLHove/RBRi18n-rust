@@ -4,9 +4,7 @@
 //! game's text rendering, loads per-language translation JSON files and draws
 //! translated strings (including CJK glyphs) with a D3D9 texture font.
 //!
-//! The C++ original lives next to this project in `../RBRi18n`; see
-//! `docs/ANALYSIS.md` and `docs/PARITY.md` for the full behaviour mapping and
-//! the intentional differences.
+//! The C++ original lives next to this project in `../RBRi18n`.
 //!
 //! Entry points:
 //! * [`DllMain`] performs best-effort hook/resource cleanup with the DLL
