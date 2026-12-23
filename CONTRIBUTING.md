@@ -80,7 +80,7 @@ git config commit.template .gitmessage
 
 ## 发布流程
 
-> 发布状态（2026-12-24）：`v1.1.0` 与更早的 `v1.0.0` 均已实跑成功（历史记录，见下）；**`v1.1.1` 正在发布中**。`v1.1.1` 的 PE 版本资源修复提交为 `0e7bfdb`（`fix(build): 为 DLL 嵌入 PE 版本资源`）；本地 `cargo fmt --all -- --check`、`cargo check --target i686-pc-windows-msvc`、`scripts/build.ps1`、`scripts/package.ps1 -Version 1.1.1 -SkipBuild` 已通过（本地 DLL 839,168 B / zip 777,391 B，DLL 的 `FileVersion`/`ProductVersion` 均为 `1.1.1.0`）。但 `v1.1.1` 的版本提交、标签、GitHub Actions run、GitHub Release 与 Gitee 同步**尚未产生**；远端 CI 与 Release 验证待推送后回填，[docs/ANALYSIS.md](docs/ANALYSIS.md) §10.4 与 [docs/PARITY.md](docs/PARITY.md) §8.1 目前只记录本地已验证事实，不预填 run/Release 信息。
+> 发布状态（2026-12-24）：**`v1.1.1` 已发布并验证**；`v1.1.0` 与更早的 `v1.0.0` 为历史记录（见下）。`v1.1.1` 的 PE 版本资源修复提交为 `0e7bfdb0f04c20d5d610244cf0694a4130cbf799`（`fix(build): 为 DLL 嵌入 PE 版本资源`），版本提交为 `ef3129bd62cd438fbd201e568c5802ebc280d45a`（`chore(release): 发布 RBRi18n-rust 1.1.1`）；附注标签 `v1.1.1`（标签对象 `d2890c4b05c293b889e98da919f1816332b8870c`，tagger 时间 2026-12-24T00:16:36+08:00，消息 `RBRi18n-rust 1.1.1`）指向 `ef3129b`；远端 `origin/main` 与标签 `v1.1.1` 均指向 `ef3129b`，Gitee 镜像 `main` 与 tag `v1.1.1` 在核对时已同步到 `ef3129b`（标签对象同为 `d2890c4…`）。GitHub Actions run [51379414134](https://github.com/XCLHove/RBRi18n-rust/actions/runs/51379414134)（run_number=3，`Build & Release`，title `chore(release): 发布 RBRi18n-rust 1.1.1`，head_sha `ef3129b…`；创建 2026-12-23T16:16:52Z、更新/完成 2026-12-23T16:18:34Z；job `build` 16:16:55Z–16:18:34Z）completed/success，全部步骤 success、无测试步骤（步骤成功状态来自 run 摘要，未下载 CI 日志）。GitHub Release [RBRi18n-rust v1.1.1](https://github.com/XCLHove/RBRi18n-rust/releases/tag/v1.1.1)（id 494871775，名称 `RBRi18n-rust v1.1.1`，tag `v1.1.1`，非 draft、非 prerelease，created 2026-12-23T16:16:36Z，published 2026-12-23T16:18:30Z，即上海时间 2026-12-24 00:18:30，作者 `github-actions[bot]`）上传 CI clean 构建的 `RBRi18n-rust-v1.1.1.zip`（**778,200 B / 759.96 KiB ≈ 760.0 KiB，8 条目**，SHA-256 `709d226a21361f89db20e4f105be3eb826a72f58422bd672c6f93d2b2f053819`，GitHub digest 同值；内含 CI DLL `Plugins/RBRi18n-rust.dll` **834,560 B / 815.0 KiB**，SHA-256 `1a2c277d57bb6086fe466bfd0a9d20bf8e02b7ec24e5d3214281b79ba7871ad8`），与本地构建（DLL 839,168 B / zip 777,391 B）不同，以 Release 资产为准。Release 正文由 `scripts/release-notes.ps1` 按 `v1.1.0...v1.1.1` 的 4 个提交（`0e7bfdb`、`00065e5`、`66e5220`、`ef3129b`）生成，共 1327 字符、3 个 `##` 分组（`## 问题修复`、`## 文档`、`## 维护`）；本地脚本输出与 GitHub Release 实际正文完全一致（仅换行归一化），实际正文见下文。详细记录见 [docs/ANALYSIS.md](docs/ANALYSIS.md) §10.4 与 [docs/PARITY.md](docs/PARITY.md) §8.1。
 >
 > 以下为 `v1.1.0` 历史记录（2026-12-23）：版本提交为 `d1914f6`（`chore(release): 发布 RBRi18n-rust 1.1.0`），附注标签 `v1.1.0`；GitHub Actions run [51372345100](https://github.com/XCLHove/RBRi18n-rust/actions/runs/51372345100)（`Build & Release`，success，全部步骤 success、无测试步骤）创建了 GitHub Release [RBRi18n-rust v1.1.0](https://github.com/XCLHove/RBRi18n-rust/releases/tag/v1.1.0)（id 494825872，published 2026-12-23 15:45:19 UTC），上传 CI clean 构建的 `RBRi18n-rust-v1.1.0.zip`（777,668 B，SHA-256 `b972f0ca…`；内含 CI DLL 833,536 B，SHA-256 `61254b64…`），与本地构建（zip 776,964 B / DLL 838,144 B）不同，以 Release 资产为准；Gitee 镜像 `main` 与 tag `v1.1.0` 已同步到 `d1914f6`。详细记录见 [docs/ANALYSIS.md](docs/ANALYSIS.md) §10.4 与 [docs/PARITY.md](docs/PARITY.md) §8.1。
 
@@ -108,14 +108,51 @@ git config commit.template .gitmessage
 4. `.github/workflows/build-release.yml` 对 `v*` 标签执行：
    - 检出完整历史与标签，提取标签版本号（如 `v1.1.1` → `1.1.1`）。
    - 构建 Release DLL，打包 `Release/RBRi18n-rust-v<version>.zip`。
-   - 运行 `scripts/release-notes.ps1`，从**上一个 `v*` 标签到当前标签**之间的非合并提交生成中文 release notes；`v1.0.0` 为首次发布（使用当前标签的全部提交），`v1.1.0` 为 `v1.0.0` 之后的增量发布（历史），`v1.1.1` 为 `v1.1.0` 之后的增量发布（待验证，将使用 `v1.1.0...v1.1.1` 之间的提交）。
+   - 运行 `scripts/release-notes.ps1`，从**上一个 `v*` 标签到当前标签**之间的非合并提交生成中文 release notes；`v1.0.0` 为首次发布（使用当前标签的全部提交），`v1.1.0` 为 `v1.0.0` 之后的增量发布（历史），`v1.1.1` 为 `v1.1.0` 之后的增量发布（已验证，使用 `v1.1.0...v1.1.1` 之间的 4 个提交，含 v1.1.0 之后合入的两个文档提交 `00065e5`、`66e5220`）。
    - 创建 GitHub Release，发布标题为 `RBRi18n-rust v<version>`，正文为生成的 release notes，并上传 zip。
 
-   `v1.0.0` 首次发布与 `v1.1.0` 增量发布均已实跑成功（历史）；`v1.1.0` 的 run 为 51372345100，正文按 `v1.0.0...v1.1.0` 的 3 个提交生成（`## 新功能` + `## 维护`），实际内容见下文。`v1.1.1` 尚未推送标签，Actions 尚未运行；其 run、Release 与 release notes 结果待推送后回填。
+   `v1.0.0` 首次发布与 `v1.1.0` 增量发布均已实跑成功（历史）；`v1.1.0` 的 run 为 51372345100，正文按 `v1.0.0...v1.1.0` 的 3 个提交生成（`## 新功能` + `## 维护`），实际内容见下文。`v1.1.1` 也已实跑成功：run 51379414134，正文按 `v1.1.0...v1.1.1` 的 4 个提交生成（`## 问题修复` + `## 文档` + `## 维护`，1327 字符），实际内容见下文。
 
 ### Release notes 格式
 
-`scripts/release-notes.ps1` 输出的正文结构固定。以下为 `v1.1.0`（历史）实际生成的 release notes 正文（对应 run 51372345100 与 Release `RBRi18n-rust v1.1.0`，2026-12-23；共 1136 字符，2 个 `##` 分组；此处为脚本输出的 Markdown 源文，HTML 实体与反斜杠转义按原样保留，GitHub Release 渲染后显示为对应字符）：
+`scripts/release-notes.ps1` 输出的正文结构固定。以下先列当前 `v1.1.1` 实际生成的 release notes 正文（对应 run 51379414134 与 Release `RBRi18n-rust v1.1.1`，2026-12-24；共 1327 字符，3 个 `##` 分组；覆盖 `v1.1.0...v1.1.1` 区间的 4 个提交：`0e7bfdb`、`00065e5`、`66e5220`、`ef3129b`，其中 `00065e5`/`66e5220` 是 v1.1.0 之后合入的两个文档提交；本地脚本输出与 Release 实际正文完全一致，仅换行归一化；此处为脚本输出的 Markdown 源文，HTML 实体与反斜杠转义按原样保留，GitHub Release 渲染后显示为对应字符）：
+
+```markdown
+# RBRi18n-rust v1.1.1
+
+发布日期：2026-12-24
+
+## 问题修复
+
+- **build:** 为 DLL 嵌入 PE 版本资源 ([0e7bfdb](https://github.com/XCLHove/RBRi18n-rust/commit/0e7bfdb0f04c20d5d610244cf0694a4130cbf799))
+  - 新增构建期依赖 winresource，通过 MSVC rc.exe 编译 VERSIONINFO 并由 Cargo 链接进 DLL
+  - 从 Cargo.toml 版本派生四段版本号，写入 FileVersion、ProductVersion 及产品信息等字段
+  - 使用 en-US 资源语言块，FILETYPE 设为 VFT\_DLL；原 C++ 版由 RBRi18n.rc 提供同类资源
+  - build.ps1 校验 DLL 的文件版本/产品版本与 Cargo 版本一致并打印，防止再次发布空版本
+
+## 文档
+
+- **readme:** 精简项目说明末尾条目 ([00065e5](https://github.com/XCLHove/RBRi18n-rust/commit/00065e50f0164f1fe68e5ee28098d80f5a10653b))
+  - 移除中文 README 项目说明的运行时标识与当前版本两点
+  - 同步移除英文 README 对应两点，保留插件路径、目录、日志与 32 位要求
+- **release:** 回填 v1.1.0 发布验证记录 ([66e5220](https://github.com/XCLHove/RBRi18n-rust/commit/66e52204642423d519216758a582860828294e38))
+  - 记录 GitHub Actions run 51372345100 与 Release v1.1.0 实际结果
+  - 回填 CI 资产与 DLL 大小、SHA-256，区分本地与 Release 产物
+  - 清理待发布占位并保留 v1.0.0 历史记录
+
+## 维护
+
+- **release:** 发布 RBRi18n-rust 1.1.1 ([ef3129b](https://github.com/XCLHove/RBRi18n-rust/commit/ef3129bd62cd438fbd201e568c5802ebc280d45a))
+  - 版本号升级为 1.1.1，同步 USER\_AGENT、打包脚本、README 与发布示例
+  - 收录 PE 版本资源修复，启动器可按 FileVersion/ProductVersion 显示 RBRi18n-rust (1.1.1.0)
+  - 更新 CONTRIBUTING、ANALYSIS 与 PARITY 的 1.1.1 状态、构建核对与发布前记录
+
+**完整变更记录**：https://github.com/XCLHove/RBRi18n-rust/compare/v1.1.0...v1.1.1
+```
+
+> `v1.1.1` 正文由提交信息生成，其中“启动器可按 FileVersion/ProductVersion 显示 RBRi18n-rust (1.1.1.0)”是发布说明的表述；版本资源已由 `GetFileVersionInfo` 与 PE 解析确认，但**启动器 UI 仍未实际打开验证**（见 [docs/ANALYSIS.md](docs/ANALYSIS.md) §10.4 与 [docs/PARITY.md](docs/PARITY.md) §7）。
+
+以下为 `v1.1.0`（历史）实际生成的 release notes 正文（对应 run 51372345100 与 Release `RBRi18n-rust v1.1.0`，2026-12-23；共 1136 字符，2 个 `##` 分组；此处为脚本输出的 Markdown 源文，HTML 实体与反斜杠转义按原样保留，GitHub Release 渲染后显示为对应字符）：
 
 ```markdown
 # RBRi18n-rust v1.1.0
@@ -147,11 +184,11 @@ git config commit.template .gitmessage
 
 - 分组顺序：破坏性变更、新功能、问题修复、性能优化、重构、文档、构建、CI/CD、测试、样式、维护、回滚、其他变更；没有条目的分组会被省略。
 - 每条包含 scope（如有）、中文摘要以及指向提交的短哈希链接；正文中的 `- ` / `* ` 行作为子项保留。
-- `v1.0.0` 为首次发布（没有 previous tag），`完整变更记录` 指向当前标签的提交列表；`v1.1.0` 的 previous tag 为 `v1.0.0`（历史），真实 CI 已按 `v1.0.0...v1.1.0` 区间生成上述 3 个提交（`885057a`、`8fcb14f`、`d1914f6`）的 release notes，`完整变更记录` 指向 `compare/v1.0.0...v1.1.0`；`v1.1.1` 的 previous tag 将为 `v1.1.0`，其 release notes 尚未生成/验证（待推送并回填）。
+- `v1.0.0` 为首次发布（没有 previous tag），`完整变更记录` 指向当前标签的提交列表；`v1.1.0` 的 previous tag 为 `v1.0.0`（历史），真实 CI 已按 `v1.0.0...v1.1.0` 区间生成上述 3 个提交（`885057a`、`8fcb14f`、`d1914f6`）的 release notes，`完整变更记录` 指向 `compare/v1.0.0...v1.1.0`；`v1.1.1` 的 previous tag 为 `v1.1.0`，真实 CI 已按 `v1.1.0...v1.1.1` 区间生成上述 4 个提交（`0e7bfdb`、`00065e5`、`66e5220`、`ef3129b`，含 v1.1.0 之后合入的两个文档提交）的 release notes（`## 问题修复` + `## 文档` + `## 维护`，1327 字符），`完整变更记录` 指向 `compare/v1.1.0...v1.1.1`。
 - 可在本地预览（未打标签时会回退到 `HEAD`）：
 
   ```powershell
   pwsh -File scripts\release-notes.ps1 -Version 1.1.1 -Tag v1.1.1 -OutputPath release-notes.md
   ```
 
-  `v1.1.1` 标签尚未创建，本地预览会回退到 `HEAD` 并给出提示；推送标签后与 CI 一样使用 `v1.1.0...v1.1.1` 区间。`v1.1.0` 已打标签（历史），其本地预览与历史 CI 一样使用 `v1.0.0...v1.1.0` 区间。`release-notes.md` 已列入 `.gitignore`，不随仓库提交。
+  `v1.1.1` 已打标签，本地预览与 CI 一样使用 `v1.1.0...v1.1.1` 区间（本地脚本输出已与 Release 实际正文核对一致，仅换行归一化）；`v1.1.0` 已打标签（历史），其本地预览与历史 CI 一样使用 `v1.0.0...v1.1.0` 区间；未打标签的新版本会回退到 `HEAD` 并给出提示。`release-notes.md` 已列入 `.gitignore`，不随仓库提交。
