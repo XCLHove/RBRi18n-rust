@@ -19,7 +19,7 @@
     are put inside the RBRi18n-rust/ runtime folder.
 
 .PARAMETER Version
-    Version string used in the zip name.  Defaults to 1.0.0 (keep in sync with
+    Version string used in the zip name.  Defaults to 1.1.0 (keep in sync with
     Cargo.toml).  A leading "v" is stripped.
 
 .PARAMETER SkipBuild
@@ -31,12 +31,12 @@
     A relative path is resolved against the project root.
 
 .EXAMPLE
-    pwsh -File scripts\package.ps1 -Version 1.0.0
-    pwsh -File scripts\package.ps1 -Version 1.0.0 -SkipBuild
+    pwsh -File scripts\package.ps1 -Version 1.1.0
+    pwsh -File scripts\package.ps1 -Version 1.1.0 -SkipBuild
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '1.0.0',
+    [string]$Version = '1.1.0',
 
     [switch]$SkipBuild,
 
@@ -68,7 +68,7 @@ if ($Version -match '^[vV](?=\d)') {
     $Version = $Version.Substring(1)
 }
 if ($Version -notmatch '^[0-9A-Za-z][0-9A-Za-z._-]*$') {
-    Fail "Invalid -Version '$Version'. Use a plain version such as 1.0.0."
+    Fail "Invalid -Version '$Version'. Use a plain version such as 1.1.0."
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {

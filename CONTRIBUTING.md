@@ -67,7 +67,7 @@ git config commit.template .gitmessage
 
 ## 版本号
 
-发布前保持以下位置一致（当前版本：`1.0.0`）：
+发布前保持以下位置一致（当前版本：`1.1.0`）：
 
 - `Cargo.toml` 的 `[package] version`（`Cargo.lock` 中 `rbri18n-rust` 的版本由 Cargo 自动更新）。
 - `src/updater.rs` 的 `USER_AGENT`（`RBRi18n-rust/<version>`）。
@@ -79,13 +79,15 @@ git config commit.template .gitmessage
 
 ## 发布流程
 
+> 发布状态（2026-12-23）：`v1.0.0` 已完成首次发布并实跑过该 workflow；`v1.1.0` 目前只完成版本号与发布文档准备（工作区改动，尚未提交、打标签或推送）。`v1.1.0` 的 Actions 运行、Release、CI 资产大小/SHA-256、发布日期与 release notes 正文均待发布成功后验证并回填（`V1.1.0-CI`）。
+
 1. 同步版本号并构建、打包：
 
    ```powershell
    cargo fmt --all -- --check
    cargo check --target i686-pc-windows-msvc
    pwsh -File scripts\build.ps1
-   pwsh -File scripts\package.ps1 -Version 1.0.0 -SkipBuild
+   pwsh -File scripts\package.ps1 -Version 1.1.0 -SkipBuild
    ```
 
 2. 按 Conventional Commits 提交变更。
@@ -93,25 +95,27 @@ git config commit.template .gitmessage
 3. 创建并推送版本标签（推荐附注标签）：
 
    ```powershell
-   git tag -a v1.0.0 -m "RBRi18n-rust 1.0.0 首次发布"
+   git tag -a v1.1.0 -m "RBRi18n-rust 1.1.0"
    git push origin main
-   git push origin v1.0.0
+   git push origin v1.1.0
    ```
 
 4. `.github/workflows/build-release.yml` 对 `v*` 标签执行：
-   - 检出完整历史与标签，提取标签版本号（如 `v1.0.0` → `1.0.0`）。
+   - 检出完整历史与标签，提取标签版本号（如 `v1.1.0` → `1.1.0`）。
    - 构建 Release DLL，打包 `Release/RBRi18n-rust-v<version>.zip`。
-   - 运行 `scripts/release-notes.ps1`，从**上一个 `v*` 标签到当前标签**之间的非合并提交生成中文 release notes；首次发布时使用当前标签的全部提交。
+   - 运行 `scripts/release-notes.ps1`，从**上一个 `v*` 标签到当前标签**之间的非合并提交生成中文 release notes；`v1.0.0` 为首次发布（使用当前标签的全部提交），`v1.1.0` 为 `v1.0.0` 之后的增量发布（使用 `v1.0.0...v1.1.0` 之间的提交）。
    - 创建 GitHub Release，发布标题为 `RBRi18n-rust v<version>`，正文为生成的 release notes，并上传 zip。
+
+   `v1.0.0` 首次发布已实跑成功；`v1.1.0` 的这次运行尚未触发，属于待发布/待验证项，不要提前写入 run id、资产大小/哈希或正文。
 
 ### Release notes 格式
 
-`scripts/release-notes.ps1` 输出的正文结构固定：
+`scripts/release-notes.ps1` 输出的正文结构固定。以下仅为格式示例（日期与短哈希为占位，示例只摘录一条新功能；`v1.1.0` 的真实 release notes 正文、实际发布日期与完整条目以打标签后脚本生成的结果为准，待发布后回填 `V1.1.0-CI`）：
 
 ```markdown
-# RBRi18n-rust v1.0.0
+# RBRi18n-rust v1.1.0
 
-发布日期：2026-12-23
+发布日期：<YYYY-MM-DD>
 
 ## 新功能
 
@@ -123,14 +127,16 @@ git config commit.template .gitmessage
 
 ...
 
-**完整变更记录**：https://github.com/XCLHove/RBRi18n-rust/compare/v0.9.0...v1.0.0
+**完整变更记录**：https://github.com/XCLHove/RBRi18n-rust/compare/v1.0.0...v1.1.0
 ```
 
 - 分组顺序：破坏性变更、新功能、问题修复、性能优化、重构、文档、构建、CI/CD、测试、样式、维护、回滚、其他变更；没有条目的分组会被省略。
 - 每条包含 scope（如有）、中文摘要以及指向提交的短哈希链接；正文中的 `- ` / `* ` 行作为子项保留。
-- 首次发布没有 previous tag 时，`完整变更记录` 指向当前标签的提交列表。
+- `v1.0.0` 为首次发布（没有 previous tag），`完整变更记录` 指向当前标签的提交列表；`v1.1.0` 的 previous tag 为 `v1.0.0`，因此指向 `compare/v1.0.0...v1.1.0`。
 - 可在本地预览（未打标签时会回退到 `HEAD`）：
 
   ```powershell
-  pwsh -File scripts\release-notes.ps1 -Version 1.0.0 -Tag v1.0.0 -OutputPath release-notes.md
+  pwsh -File scripts\release-notes.ps1 -Version 1.1.0 -Tag v1.1.0 -OutputPath release-notes.md
   ```
+
+  `v1.1.0` 尚未打标签时，脚本会回退到 `HEAD` 并给出提示；`release-notes.md` 已列入 `.gitignore`，不随仓库提交。

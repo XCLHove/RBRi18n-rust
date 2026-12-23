@@ -25,10 +25,10 @@
     optional scopes remain English identifiers.
 
 .PARAMETER Version
-    Version shown in the release-note title, for example 1.0.0.
+    Version shown in the release-note title, for example 1.1.0.
 
 .PARAMETER Tag
-    Tag being released, for example v1.0.0.  Defaults to "v$Version".  When the
+    Tag being released, for example v1.1.0.  Defaults to "v$Version".  When the
     tag does not exist in the local clone, HEAD is used so the script can be
     previewed before tagging.
 
@@ -37,7 +37,7 @@
     Defaults to release-notes.md.
 
 .EXAMPLE
-    pwsh -File scripts\release-notes.ps1 -Version 1.0.0 -Tag v1.0.0
+    pwsh -File scripts\release-notes.ps1 -Version 1.1.0 -Tag v1.1.0
 #>
 [CmdletBinding()]
 param(
