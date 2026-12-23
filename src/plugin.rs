@@ -117,8 +117,11 @@ fn initialize(game: *mut c_void) {
     let settings = Settings::load(&root.join("RichardBurnsRally.ini"));
     state::set_settings(settings.clone());
 
-    // Load cached translations synchronously, then refresh from GitHub on a
-    // background thread (5 s delay, as in the original).
+    // Load cached translations synchronously, then refresh from the project's
+    // GitHub repository on a background thread (Gitee mirror as fallback,
+    // 5 s delay as in the original).  `AutoUpdate=false` in the INI disables
+    // only the network refresh; the locally cached translations are still
+    // loaded above.
     translations::init(settings.disabled_categories.clone());
     let loaded = translations::load_dir(&i18n_dir, &settings.language);
     // Collect keys that are still missing into a standalone work list.  This
@@ -129,7 +132,11 @@ fn initialize(game: *mut c_void) {
         "[i18n] Loaded {loaded} local translation file(s) for language '{}'",
         settings.language
     ));
-    updater::spawn_update(settings.language.clone(), i18n_dir.clone());
+    updater::spawn_update(
+        settings.language.clone(),
+        i18n_dir.clone(),
+        settings.auto_update,
+    );
 
     // Create fonts and install all hooks.
     hooks::install();

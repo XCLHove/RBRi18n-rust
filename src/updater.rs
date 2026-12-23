@@ -1,25 +1,52 @@
-//! Background auto-update of translation files from GitHub.
+//! Background auto-update of translation files from a primary GitHub
+//! repository with a Gitee mirror fallback.
 //!
 //! Port of `FetchTranslationsThread` in `RBR/HackMenuText.cpp`, with the
 //! following deliberate improvements (the on-disk result and log records match
 //! the original for every success/failure path it had):
 //!
+//! * **Update sources and fallback.**  The primary source is
+//!   `https://github.com/XCLHove/RBRi18n-rust` (`XCLHove/RBRi18n-rust`,
+//!   directory `RBRi18n-rust` on `main`); the fallback is the Gitee mirror
+//!   `https://gitee.com/xclhove/RBRi18n-rust` (`xclhove/RBRi18n-rust`, same
+//!   directory and branch).  Each source's contents API supplies the listing
+//!   and the download URLs.  GitHub is always tried first.  If its listing
+//!   cannot be fetched, is empty, or any matching file fails to download or
+//!   validate, the attempt is abandoned and the whole update is retried from
+//!   Gitee.  Gitee is not contacted when GitHub succeeds.
+//! * **Staged validation, per-file atomic commit.**  Every file of a source
+//!   is downloaded and validated in memory (per-response cap 16 MiB, total
+//!   cap 64 MiB) before the first local destination is replaced.  A download,
+//!   validation or staging-limit failure therefore leaves local files
+//!   untouched and the next source starts from a clean state.  The commit is
+//!   not transactional across files: once all files are ready, each is
+//!   written to a unique temp file in `i18n_dir` and atomically renamed over
+//!   its destination.  If a later file's write/rename fails, that temp file is
+//!   removed and its existing target kept, while earlier files already
+//!   replaced remain in place; the failed source is then retried in full from
+//!   the fallback source (so a commit-phase failure can leave a partial
+//!   update, or a mix of the two sources if their listings differ).
+//! * **Configuration switches.**  [`spawn_update`] starts no thread when
+//!   `[RBRi18n-rust] AutoUpdate` is false (`false`, `0`, `no` or `off`,
+//!   case-insensitive) or when the `RBR_I18N_RUST_DISABLE_UPDATE` environment
+//!   variable is `1`/`true`.  Both are checked once per startup; see
+//!   [`crate::config`] for the INI parsing rules.
 //! * **WinHTTP + User-Agent.**  The C++ used `URLDownloadToFileA`, which sends
 //!   no `User-Agent`; `api.github.com` rejects such requests with HTTP 403.
 //!   We use WinHTTP, always send `User-Agent: RBRi18n-rust/1.0.0` and an
-//!   `Accept` header (plus `X-GitHub-Api-Version` for the API call), and set
-//!   explicit resolve/connect/send/receive timeouts so a stalled network cannot
-//!   leave a thread hanging forever.
+//!   `Accept` header (plus `X-GitHub-Api-Version` for API calls, which Gitee
+//!   ignores), and set explicit resolve/connect/send/receive timeouts so a
+//!   stalled network cannot leave a thread hanging forever.
 //! * **Redirects.**  `WINHTTP_OPTION_REDIRECT_POLICY` is set explicitly to
 //!   "follow everything except HTTPS -> HTTP downgrades".  WinHTTP follows
 //!   HTTP(S) -> HTTP(S) redirects automatically for GET (e.g. if
 //!   `raw.githubusercontent.com` ever redirects).
 //! * **No half-written / corrupt files.**  A translation file is downloaded
-//!   fully into memory, validated as JSON, written to a unique temporary file
-//!   in `i18n_dir` and atomically renamed over the destination.  On any
-//!   failure the temporary file is removed and the existing local file is left
-//!   untouched.  The C++ downloaded straight over the destination through
-//!   `URLDownloadToFileA`.
+//!   fully into memory and validated as JSON before any destination is
+//!   touched, then written to a unique temporary file in `i18n_dir` and
+//!   atomically renamed over the destination.  On any failure the temporary
+//!   file is removed and the existing local file is left untouched.  The C++
+//!   downloaded straight over the destination through `URLDownloadToFileA`.
 //! * **Validation before replacement.**  If a server answers 200 with
 //!   something that is not JSON (captive portal, proxy error page, ...), the
 //!   original would overwrite a working translation file and only log a parse
@@ -27,14 +54,16 @@
 //!   JSON is logged as `[i18n] Failed to parse {local path}: {err}`, the old
 //!   file is kept and the file is not counted as refreshed.  (Any valid JSON is
 //!   accepted at this stage; the loader itself ignores non-object documents.)
-//! * **Size cap.**  Responses larger than 16 MiB are rejected to bound memory
-//!   use.  Shipped translation files are a few hundred KiB.
+//! * **Size caps.**  A single response larger than 16 MiB and a staged source
+//!   larger than 64 MiB are rejected to bound memory use.  Shipped translation
+//!   files are a few hundred KiB each.
 //! * **Blocking reads instead of a temp API file.**  The API response is read
 //!   into memory; `_api_response.tmp` is never created.
 //!
-//! Log strings are byte-for-byte those of the C++ (including the
-//! `[i18n] Remote update: N file(s) refreshed` summary, where `N` equals the
-//! number of files successfully downloaded, validated and atomically replaced):
+//! Existing log strings are kept byte-for-byte (including the
+//! `[i18n] Remote update: N file(s) refreshed` summary, where `N` is the
+//! number of distinct local files successfully downloaded, validated and
+//! atomically replaced):
 //!
 //! * `[i18n] Failed to fetch file list from {apiUrl}`
 //! * `[i18n] No translation files found on remote`
@@ -46,21 +75,25 @@
 //!
 //! Additional log records not present in the C++ (only for situations the C++
 //! did not handle explicitly): `[i18n] Failed to create directory {dir}`,
-//! `[i18n] Failed to spawn update thread: {err}` and
-//! `[i18n] Update thread panicked: {msg}`.
+//! `[i18n] Failed to spawn update thread: {err}`,
+//! `[i18n] Update thread panicked: {msg}`,
+//! `[i18n] Update from {source} failed; trying {next} mirror`,
+//! `[i18n] Update failed from all sources`,
+//! `[i18n] Auto-update disabled by configuration` and
+//! `[i18n] Auto-update disabled by RBR_I18N_RUST_DISABLE_UPDATE`.
 //!
 //! Development / debugging switches:
 //!
 //! * `RBR_I18N_RUST_DISABLE_UPDATE` - if its value is `1` or `true` (ASCII
 //!   case-insensitive, surrounding whitespace ignored) [`spawn_update`] returns
-//!   immediately without spawning a thread.  This is a debug/automation
-//!   switch; it is documented in the README.
-//! * [`UpdateContext`] exposes `delay`, `api_base` and `raw_base` so callers
-//!   can point the updater at a local mirror or a custom API.  `raw_base`, when
-//!   `Some(base)`, replaces the downloaded URL with `{base}/{filename}` (used
-//!   only by local mirrors; `None` in production).  `api_base` defaults
-//!   to `https://api.github.com`; the API URL is
-//!   `{api_base}/repos/{repo}/contents/RBRi18n?ref=main`.
+//!   immediately without spawning a thread.  This switch remains available
+//!   for automation and overrides `AutoUpdate=true`.
+//! * [`UpdateContext`] exposes `delay` and an ordered list of
+//!   [`UpdateSource`]s so callers/tests can point the updater at local
+//!   servers.  An [`UpdateSource`] carries its `api_base` and optional
+//!   `raw_base`; `raw_base = Some(base)` replaces the downloaded URL with
+//!   `{base}/{filename}` (production uses `None` for both sources).  The API
+//!   URL is `{api_base}/repos/{repo}/contents/RBRi18n-rust?ref=main`.
 //!
 //! Threading: [`spawn_update`] creates a named (`RBRi18n-rust-Update`), detached
 //! background thread (no join, no cancellation - like the original
@@ -68,6 +101,7 @@
 //! production) before touching the network, and panics are caught and logged so
 //! they cannot take the game down.
 
+use std::collections::BTreeSet;
 use std::ffi::c_void;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -84,14 +118,29 @@ use windows::Win32::Networking::WinHttp::{
     WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
 };
 
-/// GitHub repository (owner/name) the translations are fetched from.
-pub const REPO: &str = "geekerlw/RBRi18n";
+/// Primary GitHub repository (`owner/name`) for translation updates:
+/// <https://github.com/XCLHove/RBRi18n-rust>.
+pub const GITHUB_REPO: &str = "XCLHove/RBRi18n-rust";
 
-/// Delay between startup and the first (and only) update attempt.
+/// Fallback Gitee mirror repository (`owner/name`):
+/// <https://gitee.com/xclhove/RBRi18n-rust>.
+pub const GITEE_REPO: &str = "xclhove/RBRi18n-rust";
+
+/// Contents API root for GitHub.
+pub const GITHUB_API_BASE: &str = "https://api.github.com";
+
+/// Contents API root for the Gitee mirror.
+pub const GITEE_API_BASE: &str = "https://gitee.com/api/v5";
+
+/// Repository-relative directory holding the translation JSON files.
+pub const TRANSLATIONS_DIR: &str = "RBRi18n-rust";
+
+/// Branch/ref whose translation files are fetched.
+pub const UPDATE_REF: &str = "main";
+
+/// Delay between startup and the background update run (which may fall back
+/// from GitHub to Gitee).
 pub const STARTUP_DELAY: Duration = Duration::from_secs(5);
-
-/// Default GitHub API base URL.
-pub const DEFAULT_API_BASE: &str = "https://api.github.com";
 
 /// User-Agent sent with every request.  Required by the GitHub API (the
 /// original's `URLDownloadToFileA` did not send one, so the API refused it).
@@ -106,29 +155,26 @@ pub const DISABLE_UPDATE_ENV: &str = "RBR_I18N_RUST_DISABLE_UPDATE";
 /// Maximum accepted response size (API listing or one translation file).
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
+/// Maximum total size of the validated files staged for one source before any
+/// destination is replaced.  Seven shipped files are roughly 1.7 MiB total.
+const MAX_STAGED_BYTES: usize = 64 * 1024 * 1024;
+
 /// WinHTTP timeouts in milliseconds: resolve, connect, send, receive.
 const RESOLVE_TIMEOUT_MS: i32 = 10_000;
 const CONNECT_TIMEOUT_MS: i32 = 10_000;
 const SEND_TIMEOUT_MS: i32 = 10_000;
 const RECEIVE_TIMEOUT_MS: i32 = 20_000;
 
-/// Parameters for one update run.
-///
-/// `production()` fills in the real repository, API base, no raw override and
-/// the 5-second startup delay.  The remaining public fields let callers
-/// shorten the delay, point `api_base` at a local mirror/API and/or redirect
-/// downloads through `raw_base`.
+/// One translation update source (a GitHub-compatible contents API plus the
+/// download URLs it returns).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UpdateContext {
-    /// GitHub `owner/repo`.
+pub struct UpdateSource {
+    /// Display name used in fallback logs (`GitHub`, `Gitee`).
+    pub name: String,
+    /// Hosting repository (`owner/repo`).
     pub repo: String,
-    /// Language suffix; files ending in `.{language}.json` are refreshed.
-    pub language: String,
-    /// Local `RBRi18n-rust` directory (created if missing).
-    pub i18n_dir: PathBuf,
-    /// Delay applied at the start of [`run_update`] (5 s in production).
-    pub delay: Duration,
-    /// API root, default `https://api.github.com`.  Trailing `/` is ignored.
+    /// API root, with or without a trailing `/` (for example
+    /// `https://api.github.com` or `https://gitee.com/api/v5`).
     pub api_base: String,
     /// Local-mirror override: when `Some(base)`, files are downloaded from
     /// `{base}/{filename}` instead of the API's `download_url`.  Production
@@ -136,31 +182,40 @@ pub struct UpdateContext {
     pub raw_base: Option<String>,
 }
 
-impl UpdateContext {
-    /// Production context: `REPO`, `STARTUP_DELAY`, default API base, no
-    /// `raw_base` override.
-    pub fn production(language: &str, i18n_dir: PathBuf) -> Self {
+impl UpdateSource {
+    /// Primary source: GitHub `XCLHove/RBRi18n-rust`.
+    pub fn github() -> Self {
         Self {
-            repo: REPO.to_string(),
-            language: language.to_string(),
-            i18n_dir,
-            delay: STARTUP_DELAY,
-            api_base: DEFAULT_API_BASE.to_string(),
+            name: "GitHub".to_string(),
+            repo: GITHUB_REPO.to_string(),
+            api_base: GITHUB_API_BASE.to_string(),
             raw_base: None,
         }
     }
 
-    /// GitHub contents API URL for the `RBRi18n` directory on `main`.
+    /// Fallback source: the Gitee mirror `xclhove/RBRi18n-rust`.
+    pub fn gitee() -> Self {
+        Self {
+            name: "Gitee".to_string(),
+            repo: GITEE_REPO.to_string(),
+            api_base: GITEE_API_BASE.to_string(),
+            raw_base: None,
+        }
+    }
+
+    /// Contents API URL for the `RBRi18n-rust` directory on `main`.
     fn api_url(&self) -> String {
         format!(
-            "{}/repos/{}/contents/RBRi18n?ref=main",
+            "{}/repos/{}/contents/{}?ref={}",
             self.api_base.trim_end_matches('/'),
-            self.repo
+            self.repo,
+            TRANSLATIONS_DIR,
+            UPDATE_REF
         )
     }
 
     /// URL to download `filename` from.  Without `raw_base` this is the
-    /// `download_url` reported by the API (what the C++ used).
+    /// `download_url` reported by the API.
     fn download_url(&self, filename: &str, listed_url: &str) -> String {
         match &self.raw_base {
             Some(base) => format!("{}/{}", base.trim_end_matches('/'), filename),
@@ -169,20 +224,61 @@ impl UpdateContext {
     }
 }
 
+/// Parameters for one update run.
+///
+/// `production()` fills in the GitHub primary and Gitee mirror sources plus
+/// the 5-second startup delay.  The remaining public fields let callers
+/// shorten the delay and/or point the sources at local test servers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdateContext {
+    /// Ordered sources: the first complete attempt wins; later entries are
+    /// fallbacks.
+    pub sources: Vec<UpdateSource>,
+    /// Language suffix; files ending in `.{language}.json` are refreshed.
+    pub language: String,
+    /// Local `RBRi18n-rust` directory (created if missing).
+    pub i18n_dir: PathBuf,
+    /// Delay applied at the start of [`run_update`] (5 s in production).
+    pub delay: Duration,
+}
+
+impl UpdateContext {
+    /// Production context: GitHub primary, Gitee mirror fallback,
+    /// `STARTUP_DELAY`, and no `raw_base` overrides.
+    pub fn production(language: &str, i18n_dir: PathBuf) -> Self {
+        Self {
+            sources: vec![UpdateSource::github(), UpdateSource::gitee()],
+            language: language.to_string(),
+            i18n_dir,
+            delay: STARTUP_DELAY,
+        }
+    }
+}
+
 /// Spawn the background update thread.
 ///
-/// Returns immediately.  If `RBR_I18N_RUST_DISABLE_UPDATE` is `1`/`true` it returns
-/// without creating a thread.  Otherwise a named `RBRi18n-rust-Update` thread is
-/// started that runs `run_update(&UpdateContext::production(...))`: it sleeps
-/// the 5-second startup delay, fetches the remote file list, downloads the
-/// matching files and reloads them into the global translation store.  The
-/// thread is detached (not joined, no cancellation), matching
+/// Returns immediately without creating a thread when `auto_update` is false
+/// (`[RBRi18n-rust] AutoUpdate=false|0|no|off`) or when
+/// `RBR_I18N_RUST_DISABLE_UPDATE` is `1`/`true`.  The reason is logged.  Otherwise
+/// a named `RBRi18n-rust-Update` thread is started that runs
+/// `run_update(&UpdateContext::production(...))`: it sleeps the 5-second
+/// startup delay, tries the GitHub repository first, falls back to the Gitee
+/// mirror if that attempt fails, and reloads refreshed files into the global
+/// translation store.  The thread is detached (not joined, no cancellation), matching
 /// `CreateThread` + `CloseHandle` in the original.  Panics inside the thread
 /// are caught and logged as `[i18n] Update thread panicked: ...`; a failure to
 /// spawn is logged as `[i18n] Failed to spawn update thread: ...`.  Neither can
 /// propagate to the game.
-pub fn spawn_update(language: String, i18n_dir: PathBuf) {
+pub fn spawn_update(language: String, i18n_dir: PathBuf, auto_update: bool) {
+    if !auto_update {
+        crate::log::write(format_args!("[i18n] Auto-update disabled by configuration"));
+        return;
+    }
     if updates_disabled() {
+        crate::log::write(format_args!(
+            "[i18n] Auto-update disabled by {}",
+            DISABLE_UPDATE_ENV
+        ));
         return;
     }
     let ctx = UpdateContext::production(&language, i18n_dir);
@@ -238,18 +334,25 @@ fn disable_update_flag(value: Option<&str>) -> bool {
 /// manual/offline invocation; the game should call [`spawn_update`].
 ///
 /// Sleeps `ctx.delay` first (the 5-second startup delay in production; pass
-/// `Duration::ZERO` to run immediately).  Then:
+/// `Duration::ZERO` to run immediately).  Then, for each source in
+/// `ctx.sources` in order:
 ///
-/// 1. `GET {api_base}/repos/{repo}/contents/RBRi18n?ref=main`.
+/// 1. `GET {api_base}/repos/{repo}/contents/RBRi18n-rust?ref=main`.
 /// 2. Parse the JSON array with [`parse_remote_entries`] for the suffix
 ///    `.{language}.json`.
-/// 3. Download every entry to `{i18n_dir}/{filename}`, validate, atomically
-///    replace and reload it through [`crate::translations::load_file`].
-/// 4. Log the summary.
+/// 3. Download and validate every entry in memory.  An API/listing failure, an
+///    empty listing, a download failure or a non-JSON payload abandons this
+///    source before any local file is replaced; the next source is tried.
+/// 4. Once all entries are ready, atomically replace each
+///    `{i18n_dir}/{filename}` and reload it through
+///    [`crate::translations::load_file`].  A complete source stops the loop.
+/// 5. Log the summary once (after a complete source or, if every source
+///    failed, once any source produced a non-empty listing).
 ///
-/// All failure paths are logged in the original wording and never panic.
-/// Does **not** consult `RBR_I18N_RUST_DISABLE_UPDATE` - that switch belongs to
-/// [`spawn_update`]; `run_update` always performs the work it is given.
+/// Failure paths log the original wording plus fallback diagnostics, and never
+/// panic.  Does **not** consult `AutoUpdate` or `RBR_I18N_RUST_DISABLE_UPDATE` -
+/// those switches belong to [`spawn_update`]; `run_update` always performs the
+/// work it is given.
 pub fn run_update(ctx: &UpdateContext) {
     // Delay is part of the run so `UpdateContext::delay` is the single knob
     // for both production (5 s) and immediate manual runs.
@@ -258,15 +361,10 @@ pub fn run_update(ctx: &UpdateContext) {
     }
 
     let suffix = format!(".{}.json", ctx.language);
-    let api_url = ctx.api_url();
-
-    // The rest of the body lives in `run_update_inner` so that the public entry
-    // point stays a simple, panic-free wrapper; `run_update_inner` avoids
-    // indexing/unwraps.  (Kept separate only for readability.)
-    run_update_inner(ctx, &suffix, &api_url);
+    run_update_inner(ctx, &suffix);
 }
 
-fn run_update_inner(ctx: &UpdateContext, suffix: &str, api_url: &str) {
+fn run_update_inner(ctx: &UpdateContext, suffix: &str) {
     // The original relied on `LoadTranslations` having created the directory
     // before the thread started; create it here (before any network use) so
     // `run_update` is self-contained.  A failure here is a new log record.
@@ -278,17 +376,83 @@ fn run_update_inner(ctx: &UpdateContext, suffix: &str, api_url: &str) {
         return;
     }
 
+    // A source only "succeeds" when it produced a non-empty listing and every
+    // matching file was downloaded, validated and replaced, and was handed to
+    // `load_file` for hot reload (its return value is ignored, as before; any
+    // read/parse error is logged by the loader itself).  Any other result
+    // moves on to the next source (GitHub -> Gitee in production).
+    let mut refreshed: BTreeSet<String> = BTreeSet::new();
+    let mut listed_any = false;
+
+    for (index, source) in ctx.sources.iter().enumerate() {
+        let result = update_from_source(ctx, source, suffix, &mut refreshed);
+        listed_any |= result.listed;
+        if result.complete {
+            crate::log::write(format_args!(
+                "[i18n] Remote update: {} file(s) refreshed",
+                refreshed.len()
+            ));
+            return;
+        }
+        if let Some(next) = ctx.sources.get(index + 1) {
+            crate::log::write(format_args!(
+                "[i18n] Update from {} failed; trying {} mirror",
+                source.name, next.name
+            ));
+        }
+    }
+
+    // Keep the original summary semantics when a listing was available but not
+    // every file could be refreshed (including `0 file(s)`).  When no source
+    // even produced a listing, only the fetch diagnostics are logged.
+    if listed_any {
+        crate::log::write(format_args!(
+            "[i18n] Remote update: {} file(s) refreshed",
+            refreshed.len()
+        ));
+    }
+    crate::log::write(format_args!("[i18n] Update failed from all sources"));
+}
+
+/// Result of one source attempt.
+struct AttemptResult {
+    /// Every matching file was downloaded, validated, replaced and reloaded.
+    complete: bool,
+    /// The source returned at least one matching file in its listing.
+    listed: bool,
+}
+
+/// One downloaded, JSON-validated file waiting for the commit phase.
+struct StagedFile {
+    filename: String,
+    url: String,
+    local_path: PathBuf,
+    bytes: Vec<u8>,
+}
+
+/// Try one source.  Nothing is written to `i18n_dir` unless the listing is
+/// usable and *all* matching files download and validate successfully.
+fn update_from_source(
+    ctx: &UpdateContext,
+    source: &UpdateSource,
+    suffix: &str,
+    refreshed: &mut BTreeSet<String>,
+) -> AttemptResult {
     // 1. Fetch the file list.  Non-200 (including 403 rate limit / missing UA),
     //    redirect loops, timeouts and network errors all land here and log the
-    //    original's message.
-    let api_body = match http_get(api_url, USER_AGENT, "application/vnd.github+json") {
+    //    original's message; the caller then tries the next source.
+    let api_url = source.api_url();
+    let api_body = match http_get(&api_url, USER_AGENT, "application/vnd.github+json") {
         Ok(body) => body,
         Err(_) => {
             crate::log::write(format_args!(
                 "[i18n] Failed to fetch file list from {}",
                 api_url
             ));
-            return;
+            return AttemptResult {
+                complete: false,
+                listed: false,
+            };
         }
     };
 
@@ -299,77 +463,98 @@ fn run_update_inner(ctx: &UpdateContext, suffix: &str, api_url: &str) {
     let entries = parse_remote_entries(&api_text, suffix);
     if entries.is_empty() {
         crate::log::write(format_args!("[i18n] No translation files found on remote"));
-        return;
+        return AttemptResult {
+            complete: false,
+            listed: false,
+        };
     }
 
-    // 3. Download each file.  `updated` counts files that were downloaded,
-    //    validated and atomically replaced - the same "successfully refreshed"
-    //    meaning as the original's `SUCCEEDED(URLDownloadToFileA)` counter
-    //    (except that a 200 with a non-JSON body is no longer counted and no
-    //    longer overwrites the working file).
-    let mut updated: usize = 0;
+    // 3. Download and validate every file before touching any destination.
+    //    This keeps a failed GitHub attempt from mixing with the Gitee
+    //    fallback.  Failures are logged as soon as they are known; the next
+    //    source then gets a fresh attempt.
+    let mut staged: Vec<StagedFile> = Vec::with_capacity(entries.len());
+    let mut staged_bytes: usize = 0;
     for (filename, listed_url) in entries {
-        let url = ctx.download_url(&filename, &listed_url);
+        let url = source.download_url(&filename, &listed_url);
         let local_path = ctx.i18n_dir.join(&filename);
-        match download_and_replace(&url, &local_path) {
-            Ok(()) => {
-                // Re-read the freshly replaced file into the global store,
-                // exactly as the C++ called LoadTranslationFile(localPath).
-                // `load_file` logs its own parse errors; the payload was
-                // already validated above so this should succeed.
-                let _ = crate::translations::load_file(&local_path);
-                updated += 1;
-            }
-            Err(FileUpdateError::Download) => {
-                // Download error, HTTP != 200, or a local write/rename error.
-                // The original logged the same line for any download failure.
+        let bytes = match http_get(&url, USER_AGENT, "*/*") {
+            Ok(bytes) => bytes,
+            Err(_) => {
+                // Network/HTTP error or response too large: original wording.
                 crate::log::write(format_args!("[i18n] Failed to download {}", url));
+                return AttemptResult {
+                    complete: false,
+                    listed: true,
+                };
             }
-            Err(FileUpdateError::Parse(message)) => {
-                // 200 response whose body is not valid JSON: keep the old file,
-                // log the original loader's parse-error wording (with the local
-                // destination path that would have been written).
-                crate::log::write(format_args!("{}", message));
-            }
+        };
+
+        // Validate before touching the destination: a 200 response can still be
+        // an error page.  All valid JSON (including non-objects) is accepted
+        // here; `translations::load_file` decides what to do with it.
+        if let Err(err) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+            crate::log::write(format_args!(
+                "[i18n] Failed to parse {}: {}",
+                local_path.display(),
+                err
+            ));
+            return AttemptResult {
+                complete: false,
+                listed: true,
+            };
         }
+
+        let next_total = staged_bytes.saturating_add(bytes.len());
+        if next_total > MAX_STAGED_BYTES {
+            // Bound the memory used by the staging buffer; treat it like any
+            // other failed download for log compatibility.
+            crate::log::write(format_args!("[i18n] Failed to download {}", url));
+            return AttemptResult {
+                complete: false,
+                listed: true,
+            };
+        }
+        staged_bytes = next_total;
+        staged.push(StagedFile {
+            filename,
+            url,
+            local_path,
+            bytes,
+        });
     }
 
-    // 4. Summary - identical format to the C++ (including `0 file(s)`).
-    crate::log::write(format_args!(
-        "[i18n] Remote update: {} file(s) refreshed",
-        updated
-    ));
+    // 4. Commit the validated batch.  Each destination is replaced atomically;
+    //    reload it into the global store exactly as the C++ called
+    //    LoadTranslationFile(localPath).  `load_file` logs its own read/parse
+    //    errors (the payload was already validated above).
+    for file in staged {
+        if write_and_replace(&file.local_path, &file.bytes).is_err() {
+            // Local write/rename failure.  The original logged the same line
+            // for any download failure; earlier files in this batch stay
+            // applied and the next source gets a full retry.
+            crate::log::write(format_args!("[i18n] Failed to download {}", file.url));
+            return AttemptResult {
+                complete: false,
+                listed: true,
+            };
+        }
+        let _ = crate::translations::load_file(&file.local_path);
+        refreshed.insert(file.filename);
+    }
+
+    AttemptResult {
+        complete: true,
+        listed: true,
+    }
 }
 
-/// Why one file could not be refreshed.
-enum FileUpdateError {
-    /// Network/HTTP error, response too large, or local I/O error while
-    /// writing/renaming.  Logged as `[i18n] Failed to download {url}`.
-    Download,
-    /// A 200 response whose body is not valid JSON.  Carries the full
-    /// `[i18n] Failed to parse {local path}: {err}` log line.
-    Parse(String),
-}
-
-/// Download `url`, validate it as JSON, write it to a temp file in the
-/// destination directory and atomically rename it over `local_path`.
+/// Write already-validated `bytes` to a temp file in the destination directory
+/// and atomically rename it over `local_path`.
 ///
 /// The destination is never opened for writing directly: on any failure the
 /// previous file (if any) is untouched and the temp file is removed.
-fn download_and_replace(url: &str, local_path: &Path) -> Result<(), FileUpdateError> {
-    let bytes = http_get(url, USER_AGENT, "*/*").map_err(|_| FileUpdateError::Download)?;
-
-    // Validate before touching the destination: a 200 response can still be an
-    // error page.  All valid JSON (including non-objects) is accepted here;
-    // `translations::load_file` decides what to do with it.
-    if let Err(err) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-        return Err(FileUpdateError::Parse(format!(
-            "[i18n] Failed to parse {}: {}",
-            local_path.display(),
-            err
-        )));
-    }
-
+fn write_and_replace(local_path: &Path, bytes: &[u8]) -> Result<(), ()> {
     let dir = match local_path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
@@ -386,20 +571,20 @@ fn download_and_replace(url: &str, local_path: &Path) -> Result<(), FileUpdateEr
 
     let write_result = (|| -> std::io::Result<()> {
         let mut file = std::fs::File::create(&tmp_path)?;
-        file.write_all(&bytes)?;
+        file.write_all(bytes)?;
         file.flush()?;
         Ok(())
     })();
     if write_result.is_err() {
         let _ = std::fs::remove_file(&tmp_path);
-        return Err(FileUpdateError::Download);
+        return Err(());
     }
 
     // std::fs::rename replaces an existing destination on Windows
     // (MoveFileExW with MOVEFILE_REPLACE_EXISTING) and on Unix.
     if std::fs::rename(&tmp_path, local_path).is_err() {
         let _ = std::fs::remove_file(&tmp_path);
-        return Err(FileUpdateError::Download);
+        return Err(());
     }
     Ok(())
 }

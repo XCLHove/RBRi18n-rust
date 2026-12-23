@@ -47,6 +47,8 @@ use std::path::Path;
 
 /// Default language (`Language=`): Chinese, as hardcoded in `LoadTranslations`.
 pub const DEFAULT_LANGUAGE: &str = "zh";
+/// Default for `AutoUpdate=`: automatic translation updates are enabled.
+pub const DEFAULT_AUTO_UPDATE: bool = true;
 /// Default font family.  The C++ code hardcodes `L"SimHei"`; `README.md` still
 /// says "Arial Unicode MS", which is stale documentation.  Code wins.
 pub const DEFAULT_FONT_FAMILY: &str = "SimHei";
@@ -112,6 +114,8 @@ impl Default for MenuColors {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub language: String,
+    /// Whether the background translation updater may start (`AutoUpdate=`).
+    pub auto_update: bool,
     pub font_family: String,
     pub font_sizes: FontSizes,
     pub menu_colors: MenuColors,
@@ -122,6 +126,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             language: DEFAULT_LANGUAGE.to_string(),
+            auto_update: DEFAULT_AUTO_UPDATE,
             font_family: DEFAULT_FONT_FAMILY.to_string(),
             font_sizes: FontSizes::default(),
             menu_colors: MenuColors::default(),
@@ -179,6 +184,14 @@ impl Settings {
             }
         }
 
+        // AutoUpdate: a new boolean switch (the C++ original always started the
+        // updater).  Omitted, empty, or unrecognised values keep the default
+        // (enabled), like the other keys.  `RBR_I18N_RUST_DISABLE_UPDATE` is an
+        // additional override checked by the updater itself.
+        if let Some(raw) = ini.get(SECTION, "AutoUpdate") {
+            settings.auto_update = parse_bool(raw, settings.auto_update);
+        }
+
         // FontFamily: if (ff && ff[0]) { s = NormalizeIniToken(ff); ... }
         // `""` therefore yields an empty font family, exactly like the C++.
         if let Some(raw) = ini.get(SECTION, "FontFamily") {
@@ -222,6 +235,37 @@ impl Settings {
         }
 
         settings
+    }
+}
+
+/// Parse a boolean INI value for new options such as `AutoUpdate`.
+///
+/// Accepted (ASCII case-insensitive, surrounding `' '`/`'\t'`/`'\r'`/`'\n'`
+/// ignored; one pair of surrounding double quotes is allowed):
+///
+/// * true: `true`, `yes`, `on`, `1`
+/// * false: `false`, `no`, `off`, `0`
+///
+/// Anything else (including an empty value) returns `default`, so a typo never
+/// silently changes the built-in default.  There are no inline comments in the
+/// INI dialect; a trailing `; comment` makes the value unrecognised.
+fn parse_bool(input: &str, default: bool) -> bool {
+    let normalized = normalize_ini_token(input);
+    let value = normalized.trim_matches(|c| matches!(c, ' ' | '\t' | '\r' | '\n'));
+    if value.eq_ignore_ascii_case("true")
+        || value.eq_ignore_ascii_case("yes")
+        || value.eq_ignore_ascii_case("on")
+        || value == "1"
+    {
+        true
+    } else if value.eq_ignore_ascii_case("false")
+        || value.eq_ignore_ascii_case("no")
+        || value.eq_ignore_ascii_case("off")
+        || value == "0"
+    {
+        false
+    } else {
+        default
     }
 }
 

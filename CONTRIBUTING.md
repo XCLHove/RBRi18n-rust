@@ -75,7 +75,7 @@ git config commit.template .gitmessage
 - `README_zh.md` / `README.md` 的打包示例与输出文件名。
 - `docs/ANALYSIS.md`、`docs/PARITY.md` 中涉及 Rust 当前版本的说明与产物名。
 
-上游 C++ 项目 `geekerlw/RBRi18n` 的 1.3.2 是历史参考版本，不要随本项目版本号修改；自动更新的数据源也仍是上游仓库。
+上游 C++ 项目 `geekerlw/RBRi18n` 的 1.3.2 是历史参考版本，不要随本项目版本号修改；它不再参与自动更新。自动更新的主源为本项目 GitHub 仓库 `XCLHove/RBRi18n-rust`（目录 `RBRi18n-rust`，分支 `main`），失败后整批回退 Gitee 镜像 `xclhove/RBRi18n-rust`（同一目录与分支）。
 
 ## 发布流程
 

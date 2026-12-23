@@ -2,9 +2,9 @@
 
 本文档逐项对照原 C++ 项目（`../RBRi18n`，1.3.2）与 Rust 重实现（`RBRi18n-rust`），并列出配置键/默认值、钩子、日志格式与**有意偏差**。工程分析、缺陷编号（R-xx）与修复理由见 [ANALYSIS.md](ANALYSIS.md)。
 
-> **命名约定**：**上游/C++ 列**保留原项目名 `RBRi18n` 与其源码路径（`RBRi18n/...`、`[RBRi18n]`、`RBRi18n.dll`、`RBRi18n/` 等）；**Rust/当前运行时列**使用 `RBRi18n-rust`。Rust 版已彻底更名：运行时目录 `RBRi18n-rust\`、日志 `RBRi18n-rust\RBRi18n-rust.log`、INI 节 `[RBRi18n-rust]`、DLL `RBRi18n-rust.dll`、插件显示名 `RBRi18n-rust`、环境变量 `RBR_I18N_RUST_DISABLE_UPDATE`；旧 `[RBRi18n]`/旧目录/旧 DLL 名不读取、不兼容。上游仓库 `geekerlw/RBRi18n`、API `.../contents/RBRi18n?ref=main` 与版权署名保持原名。
+> **命名约定**：**上游/C++ 列**保留原项目名 `RBRi18n` 与其源码路径（`RBRi18n/...`、`[RBRi18n]`、`RBRi18n.dll`、`RBRi18n/` 等）；**Rust/当前运行时列**使用 `RBRi18n-rust`。Rust 版已彻底更名：运行时目录 `RBRi18n-rust\`、日志 `RBRi18n-rust\RBRi18n-rust.log`、INI 节 `[RBRi18n-rust]`、DLL `RBRi18n-rust.dll`、插件显示名 `RBRi18n-rust`、环境变量 `RBR_I18N_RUST_DISABLE_UPDATE`；旧 `[RBRi18n]`/旧目录/旧 DLL 名不读取、不兼容。上游仓库 `geekerlw/RBRi18n`、其 API `https://api.github.com/repos/geekerlw/RBRi18n/contents/RBRi18n?ref=main` 与版权署名**仅作为 C++ 历史分析保留原名**，不再是 Rust 自动更新的数据源。Rust 运行时从**本项目**更新：主源 GitHub `XCLHove/RBRi18n-rust`（API `https://api.github.com/repos/XCLHove/RBRi18n-rust/contents/RBRi18n-rust?ref=main`，目录 `RBRi18n-rust`，分支 `main`），失败后整批回退 Gitee 镜像 `xclhove/RBRi18n-rust`（API `https://gitee.com/api/v5/repos/xclhove/RBRi18n-rust/contents/RBRi18n-rust?ref=main`，同一目录/分支）；INI 键 `AutoUpdate` 与环境变量 `RBR_I18N_RUST_DISABLE_UPDATE` 可关闭更新。
 
-- Rust 侧核对基线：`RBRi18n-rust/src` 最终源码（`lib.rs`、`plugin.rs`、`inline_hook.rs`、`hooks.rs`、`rbr.rs`、`state.rs`、`font.rs`、`config.rs`、`log.rs`、`translations.rs`、`updater.rs`）。
+- Rust 侧核对基线：`RBRi18n-rust/src` 最终源码（`lib.rs`、`plugin.rs`、`inline_hook.rs`、`hooks.rs`、`rbr.rs`、`state.rs`、`font.rs`、`config.rs`、`log.rs`、`translations.rs`、`updater.rs`）。其中配置与自动更新已按 2026-12-23 工作区最终源码复核：`AutoUpdate`、GitHub 主源 + Gitee 镜像整批回退、两阶段暂存与新增日志。
 - 核对日期：2026-12-23（本机 Windows；构建/打包与静态产物核对见 §8；**本仓库不含自动化测试**，开发期测试与 E2E 宿主/脚本已按要求移除）。
 - **状态列定义**：
 
@@ -24,10 +24,10 @@
 | 插件入口、vtable、生命周期 | `RBR_CreatePlugin`、9 槽 vtable、`GetName` 惰性初始化、日志/目录创建 | 初始化只一次；失败/panic 捕获；析构卸载与单例清理 | 真实 RBR 插件管理器调用顺序 | — |
 | RBR 内存解析与坐标映射 | 地址/偏移、设备链、客户区、坐标公式、主菜单/宽屏偏移 | `ReadProcessMemory` 安全探测、宽字符根路径、目标可读性探测 | 真实 RBR 二进制布局（硬编码，沿用原 C++ 1.3.2 的假设；未在真机核验） | `g_pRBRGameMode`/`DrawTextProgress` |
 | 钩子 | 6 个目标地址/槽位、签名、调用语义、`0x4728F0` 变参格式化与“不调原函数” | 纯 Rust `detour` 事务（`enable_all`/`disable_all`，`Threads::All` + 回退）、失败回滚、事务恢复原字节、错误日志、panic 防护 | 设备为空时仍半安装（与原版一致）；全屏退出状态块释放 | — |
-| 配置 | 全部键/默认值、SimpleIni 兼容解析、`NormalizeIniToken`、字号/颜色的宽松解析、`DisableCategories` | 非 ASCII `FontFamily` 按 UTF-8 解码；非法 UTF-8 → U+FFFD | — | — |
+| 配置 | C++ 既有键/默认值、SimpleIni 兼容解析、`NormalizeIniToken`、字号/颜色的宽松解析、`DisableCategories` | 新增 `AutoUpdate` 布尔开关（默认 `true`，宽松解析、无效值保持默认）；非 ASCII `FontFamily` 按 UTF-8 解码；非法 UTF-8 → U+FFFD | — | C++ 无 `AutoUpdate`（原版总是启动更新） |
 | 日志 | 路径、时间戳格式、已有日志文案、missing 去重 | UTF-8/LF、无截断、线程安全、额外诊断行 | — | — |
 | 翻译 | 后缀匹配、分类/flat/混用、覆盖、空值三态、missing 去重 | 文件名升序；读取失败日志；独立缺失翻译清单 `missing-translation.json`（跨运行累积、自动清理已翻译项，D-39） | 顶层 JSON 数组不再加载（行为差异，非改进，D-06） | — |
-| 自动更新 | 5s 延迟、仓库/分支/API 路径、后缀筛选、日志文案、热重载合并 | WinHTTP+UA+超时+代理/重定向、内存解析、JSON 校验、临时文件原子替换、文件名加固、16 MiB 上限、环境变量开关 | 线程 detached（同原版）；无签名/重试 | `_api_response.tmp` |
+| 自动更新 | 5s 延迟、后缀筛选、原有日志文案、热重载合并 | GitHub 主源 + Gitee 镜像整批回退（GitHub 成功不触达 Gitee）、WinHTTP+UA+超时+代理/重定向、两阶段暂存（单响应 16 MiB、单源 64 MiB）、内存解析、JSON 校验、临时文件原子替换、文件名加固、`AutoUpdate` 与环境变量开关 | 线程 detached（同原版）；无签名/重试（仅整批回退到下一源） | C++ 的上游仓库/分支/API 路径、`_api_response.tmp` |
 | 字体/渲染 | 字体键/高度、GDI 光照→A4R4G4B4、状态块、顶点格式、每字一贴图、颜色标签、度量、NUL/换行/空格 | 顶点分批越界修复、HFONT/GDI 清理、零尺寸字形、错误路径恢复、HashMap 缓存、初始化失败处理 | 真实 D3D9 渲染/Reset/多设备；`g_bD3DFontReleaseStateBlocks` 开关未移植 | 3D 字体、CENTERED/TWOSIDED/BORDER、CHAR* 重载、D3DX 数学辅助 |
 | 队列与 EndScene | 入队/快照/清空顺序、映射、右对齐、空值行为 | 队列加锁、`mem::take`、整数回绕防护 | — | — |
 | 构建/打包/发布/文档 | i686 产物、zip 布局、tag 发布流程、`/MT` 静态 CRT | 纯 Rust `detour`/`iced-x86` hook 引擎（移除 MinHook/`third_party`/`cc`）、`+crt-static`（免 VC++ 运行库）、PE 校验、zip 校验、产品/打包版本 1.0.0、Conventional Commits + 提交流程/`.gitmessage`、按提交生成 release notes、重写 README | PE 版本资源未嵌入 | C++ vcxproj/MSBuild 配置 |
@@ -104,7 +104,7 @@
 | # | 源 C++（`HackMenuText.cpp:608-655`、`SimpleIni.h`） | Rust（`config.rs`） | 状态 | 备注 |
 | --- | --- | --- | --- | --- |
 | P-60 | 读 `<root>/RichardBurnsRally.ini` 的 `[RBRi18n]`；文件缺失/读取失败 → 全部默认 | `Settings::load` 读 `<root>/RichardBurnsRally.ini` 的 `[RBRi18n-rust]` 节（旧 `[RBRi18n]` 不读取、无回退；读失败/目录 → `Settings::default()`） | 等价 | `Settings::load` 每次生成新 `Settings`；节名是彻底改名的一部分。 |
-| P-61 | 全部默认值（见 §3） | `Settings::default`、`FontSizes::default`、`MenuColors::default` | 等价 | `DEFAULT_FONT_FAMILY="SimHei"`；`DEFAULT_LANGUAGE="zh"`。 |
+| P-61 | 全部默认值（见 §3） | `Settings::default`、`FontSizes::default`、`MenuColors::default` | 等价（C++ 既有键） | `DEFAULT_FONT_FAMILY="SimHei"`；`DEFAULT_LANGUAGE="zh"`；Rust 新增 `DEFAULT_AUTO_UPDATE=true`。 |
 | P-62 | `CSimpleIniA::SetUnicode()`（UTF-8 存储）+ 默认选项：ASCII 大小写不敏感、后值覆盖、整行 `;`/`#` 注释、行内注释不剥离、BOM、NUL 终止、仅四种空白 | `config::Ini::parse`（自实现 SimpleIni 兼容子集） | 等价 | Rust 版读取 `[RBRi18n-rust]`（旧 `[RBRi18n]` 不读取、无回退）。只查询固定的 ASCII 节/键；非 ASCII 节/键名的 `_mbsicmp` locale 行为未复刻（不会被查询）。畸形节头（无 `]`）在 SimpleIni 中使后续条目落入“垃圾节名”且不恢复上一节；Rust 用“无活动节”丢弃后续条目直到下一个合法节头，对 `[RBRi18n-rust]` 查询等价。 |
 | P-63 | INI 中非法 UTF-8 字节按原始字节保留 | `String::from_utf8_lossy` → 替换为 U+FFFD | 有意改进 | 不 panic；非 ASCII 字体名本身已是改进（P-65）。 |
 | P-64 | `NormalizeIniToken`：trim `空格/\t/\r/\n`，剥一层双引号（`:99-131`） | `config::normalize_ini_token` | 等价 | 单引号/转义/括号内空白等边界均按 C++。 |
@@ -115,6 +115,7 @@
 | P-69 | `DisableCategories`：按 `,` 拆分，每段 `NormalizeIniToken`，非空入集合（大小写敏感） | 同逻辑，`BTreeSet<String>` | 等价 | 整个列表加引号不会剥引号（`,` 仍切分）；每个 token 可单独加引号；重复折叠为集合。 |
 | P-70 | 未知键/畸形行忽略；`FontSize...` 等不 trim 引号——由 INI 解析器去首尾空白 | `Ini::parse` + 各键处理 | 等价 | — |
 | P-71 | 配置仅在 `LoadTranslations()`（首次 `GetName`）读取一次 | `plugin::initialize` 调用一次 `Settings::load` → `state::set_settings`（`OnceLock` 首次生效） | 等价 | `state::settings()` 在未初始化时返回 `Settings::default()`。 |
+| P-72 | 无 `AutoUpdate` 键；原版总是启动更新线程 | `Settings.auto_update: bool`；`AutoUpdate` 经 `parse_bool`：`true`/`1`/`yes`/`on` → `true`，`false`/`0`/`no`/`off` → `false`（ASCII 大小写不敏感，去首尾四种空白，剥一层成对双引号）；空值、无效值、带行内注释的值保持默认 `true`；`Settings::default().auto_update == true` | 新增能力（有意改进） | 仅决定 `spawn_update(language, i18n_dir, auto_update)` 是否启动线程；环境变量 `RBR_I18N_RUST_DISABLE_UPDATE`（`1`/`true`）在 `spawn_update` 内另行检查并可覆盖 `AutoUpdate=true`；禁用不影响本地翻译加载。见 §3 与 P-123。 |
 
 ### 2.5 日志
 
@@ -153,23 +154,23 @@
 
 | # | 源 C++（`HackMenuText.cpp:532-606`、`:663-667`） | Rust（`updater.rs`） | 状态 | 备注 |
 | --- | --- | --- | --- | --- |
-| P-110 | `LoadTranslations` 本地加载后 `CreateThread`，`CloseHandle` 立即关闭（detach）；线程先 `Sleep(5000)` | `plugin::initialize` → `updater::spawn_update` → `std::thread::Builder::new().name("RBRi18n-rust-Update").spawn(...)`；`UpdateContext::production` 的 `delay=STARTUP_DELAY=5s`；`run_update` 先 `thread::sleep` | 等价 | 仍为 detached，无 join/取消；线程名为 `RBRi18n-rust-Update`（常量 `UPDATE_THREAD_NAME`）。 |
-| P-111 | 仓库 `geekerlw/RBRi18n`、分支 `main`、目录 `RBRi18n`；API `https://api.github.com/repos/{repo}/contents/RBRi18n?ref=main` | `REPO="geekerlw/RBRi18n"`、`DEFAULT_API_BASE`、`UpdateContext::api_url()`：`{api_base}/repos/{repo}/contents/RBRi18n?ref=main` | 等价（上游数据源保持原名） | 上游仓库/分支/目录/API 路径仍为 `geekerlw/RBRi18n`、`main`、`RBRi18n`、`contents/RBRi18n`（数据源在上游仓库，故意不改）；Rust 版仅把 UA 改为 `RBRi18n-rust/1.0.0`、本地目录改为 `RBRi18n-rust/`。`api_base`/`raw_base` 可注入用于镜像/自定义下载源；生产为 GitHub 默认。 |
-| P-112 | `URLDownloadToFileA` 获取 API 响应到 `_api_response.tmp`，读/解析后删除 | `http_get(api_url, USER_AGENT, "application/vnd.github+json")` 读入内存；不创建临时文件 | 有意改进 | 无 `_api_response.tmp` 残留；`_api_response.tmp` 不适用。 |
-| P-113 | 响应为 JSON 数组；逐项 `name`/`download_url`；`name` 长度 > 后缀且结尾匹配；`download_url` 非空；文件名为 URL 最后一个 `/` 之后部分 | `parse_remote_entries`：仅数组/对象/字符串字段；同后缀规则；`download_url.rsplit('/').next()`；**新增** `is_safe_filename`（拒绝空、`.`、`..`、`/`、`\`、`:`、NUL、控制字符）；保持顺序 | 等价 + 有意加固 | 路径穿越/控制字符在 C++ 中无检查（下载 URL 来自 GitHub，实际无影响）。 |
-| P-114 | 列表为空/解析失败 → `No translation files found on remote` | `run_update_inner`：解析结果空（含非数组、非法 JSON）→ 同一日志 | 等价 | API 解析异常被吞掉，与 C++ `catch (...)` 一致。 |
-| P-115 | `URLDownloadToFileA` 无 User-Agent；GitHub API 实际返回 403 | WinHTTP `WinHttpOpen(USER_AGENT="RBRi18n-rust/1.0.0")`；API 请求 `Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`；下载 `Accept: */*` | 有意改进 | R-17；UA 与仓库常量见上表。 |
-| P-116 | 无显式超时/代理/重定向策略 | `WinHttpSetTimeouts(10s/10s/10s/20s)`；自动代理优先，失败回退默认代理；显式 `WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP` | 有意改进 | 防线程永久挂起；HTTPS→HTTP 降级不跟随。 |
-| P-117 | 无 HTTP 状态检查（`URLDownloadToFileA` 成功与否） | 仅 HTTP 200 视为成功；其它状态 → `Err` → `[i18n] Failed to download {url}` | 有意改进 | 错误页不会被当文件。 |
-| P-118 | 下载直接覆盖本地目标，再 `LoadTranslationFile` 解析；坏内容破坏现有文件 | `download_and_replace`：整包读入内存 → 16 MiB 上限 → `serde_json::from_slice` 校验 → 写同目录唯一临时文件 `.rbri18n_rust_download_{pid}_{seq}.tmp` → `std::fs::rename` 原子替换；失败清理临时文件并保留旧文件 | 有意改进 | 校验为任意合法 JSON（与加载器一致：非对象合法但不贡献条目）。 |
-| P-119 | 下载失败记 `[i18n] Failed to download <url>` | 同文案；网络错误/非 200/写临时/重命名失败均归此类 | 等价 | — |
-| P-120 | 下载成功即 `LoadTranslationFile(localPath)` 并 `updated++`；200 的坏 JSON 也会覆盖旧文件并被计数（随后解析失败） | 校验失败 → 记 `[i18n] Failed to parse {local path}: {err}`，不替换、不计数；校验通过 → 替换 → `translations::load_file`（合并）→ `updated++` | 有意改进 | 汇总 `[i18n] Remote update: N file(s) refreshed` 的 N 语义变为“成功下载+校验+替换”的文件数。 |
-| P-121 | API 获取失败 → `[i18n] Failed to fetch file list from <apiUrl>` | `http_get` 任一失败（含 403/超时）→ 同文案 | 等价 | 非 200 归为此类。 |
-| P-122 | 汇总日志 `[i18n] Remote update: %d file(s) refreshed`（包括 0） | `[i18n] Remote update: {} file(s) refreshed`；无论成功/失败/0 都输出（列表空时提前 return，不输出汇总——同 C++） | 等价 | 列表空分支返回 0 前只记 `No translation files found on remote`。 |
-| P-123 | 无环境变量开关 | `RBR_I18N_RUST_DISABLE_UPDATE`：值为 `1` 或大小写不敏感 `true`（去首尾空白）→ `spawn_update` 直接返回 | 有意改进 | 仅 `spawn_update` 检查；`run_update` 不检查（调试/离线用）。 |
-| P-124 | 无目录创建失败/线程创建失败/线程 panic 的专门处理 | 新增：`[i18n] Failed to create directory {}`、`[i18n] Failed to spawn update thread: {}`、`[i18n] Update thread panicked: {}` | 有意改进 | 线程 panic 被 `catch_unwind` 捕获并记录。 |
-| P-125 | 无大小上限 | 单次响应/文件最大 `16 MiB`（超出 → 下载失败） | 有意改进 | 随附文件约 0.2–0.3 MiB。 |
-| P-126 | 更新线程即使 DLL 被卸载也可能继续执行 | 仍为 detached；增加超时与 panic 捕获，但仍未 join/取消；`hooks::uninstall` 不等待更新线程 | 未验证（残余风险） | 与原版相同的残余风险；正常退出为进程终止。见 §7。 |
+| P-110 | `LoadTranslations` 本地加载后 `CreateThread`，`CloseHandle` 立即关闭（detach）；线程先 `Sleep(5000)` | `plugin::initialize` 先同步 `translations::load_dir`，再调 `updater::spawn_update(settings.language.clone(), i18n_dir.clone(), settings.auto_update)`；`auto_update=false` 时写 `[i18n] Auto-update disabled by configuration` 并直接返回（不建线程）；否则检查环境变量；未禁用时 `std::thread::Builder::new().name("RBRi18n-rust-Update").spawn(...)`；`UpdateContext::production` 的 `delay=STARTUP_DELAY=5s`；`run_update` 先 `thread::sleep` | 等价（延迟/detached）+ 新增禁用开关 | 仍为 detached，无 join/取消；线程名 `RBRi18n-rust-Update`（`UPDATE_THREAD_NAME`）。禁用时本地翻译照常加载，仅不启动更新线程。 |
+| P-111 | 仓库 `geekerlw/RBRi18n`、分支 `main`、目录 `RBRi18n`；API `https://api.github.com/repos/geekerlw/RBRi18n/contents/RBRi18n?ref=main` | `GITHUB_REPO="XCLHove/RBRi18n-rust"`、`GITEE_REPO="xclhove/RBRi18n-rust"`、`GITHUB_API_BASE="https://api.github.com"`、`GITEE_API_BASE="https://gitee.com/api/v5"`、`TRANSLATIONS_DIR="RBRi18n-rust"`、`UPDATE_REF="main"`；`UpdateSource { name, repo, api_base, raw_base }`（`github()`/`gitee()`/`api_url()`/`download_url()`）；`UpdateContext { sources, language, i18n_dir, delay }`，`production()` 为 `[GitHub, Gitee]`；API URL `{api_base}/repos/{repo}/contents/RBRi18n-rust?ref=main` | **数据源变更（有意偏差）**：Rust 不再从上游仓库更新 | 主源 GitHub `https://github.com/XCLHove/RBRi18n-rust`（API `https://api.github.com/repos/XCLHove/RBRi18n-rust/contents/RBRi18n-rust?ref=main`）；失败后整批回退 Gitee 镜像 `https://gitee.com/xclhove/RBRi18n-rust`（API `https://gitee.com/api/v5/repos/xclhove/RBRi18n-rust/contents/RBRi18n-rust?ref=main`，同一目录/分支）。列表获取/解析失败、无匹配文件、任一文件下载/JSON 校验失败、超限或提交失败都会进入下一源；GitHub 完整成功即返回，不触达 Gitee。`raw_base=Some(base)` 仅用于本地/自定义镜像，把下载 URL 改为 `{base}/{filename}`；生产为 `None`（使用 API 返回的 `download_url`）。`geekerlw/RBRi18n`、`contents/RBRi18n` 仅保留在 C++ 历史分析中；`REPO`、`DEFAULT_API_BASE` 已移除。 |
+| P-112 | `URLDownloadToFileA` 获取 API 响应到 `_api_response.tmp`，读/解析后删除 | `update_from_source` 用 `http_get(api_url, USER_AGENT, "application/vnd.github+json")` 把每个源的 API 响应读入内存；不创建临时文件 | 有意改进 | 无 `_api_response.tmp` 残留；`_api_response.tmp` 不适用。GitHub 完整成功时只请求 GitHub 的 API 与 `download_url`，不请求 Gitee。 |
+| P-113 | 响应为 JSON 数组；逐项 `name`/`download_url`；`name` 长度 > 后缀且结尾匹配；`download_url` 非空；文件名为 URL 最后一个 `/` 之后部分 | `parse_remote_entries`：仅数组/对象/字符串字段；同后缀规则；`download_url.rsplit('/').next()`；**新增** `is_safe_filename`（拒绝空、`.`、`..`、`/`、`\`、`:`、NUL、控制字符）；保持顺序 | 等价 + 有意加固 | 对每个源的列表使用同一解析规则；路径穿越/控制字符在 C++ 中无检查。`filename` 取自 URL 末段，不是 `name`。 |
+| P-114 | 列表为空/解析失败 → `No translation files found on remote` | `update_from_source`：解析结果为空（含非数组、非法 JSON、无匹配后缀、字段不合法）→ 同一日志；该源记为未给出列表并按回退顺序尝试下一源 | 等价（文案）+ 新增回退 | API 解析异常被吞掉，与 C++ `catch (...)` 一致；与旧 Rust 不同，空列表不再直接结束整个更新，而是回退 Gitee。 |
+| P-115 | `URLDownloadToFileA` 无 User-Agent；GitHub API 实际返回 403 | WinHTTP `WinHttpOpen(USER_AGENT="RBRi18n-rust/1.0.0")`；每个源的 API 列表请求带 `Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`；下载带 `Accept: */*` | 有意改进 | R-17；GitHub 与 Gitee 共用同一 `http_get`；Gitee 忽略 `X-GitHub-Api-Version`。 |
+| P-116 | 无显式超时/代理/重定向策略 | `WinHttpSetTimeouts(10s/10s/10s/20s)`；自动代理优先，失败回退默认代理；显式 `WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP` | 有意改进 | 每个源的 API 与文件请求均适用；防线程永久挂起；HTTPS→HTTP 降级不跟随。 |
+| P-117 | 无 HTTP 状态检查（`URLDownloadToFileA` 成功与否） | 仅 HTTP 200 视为成功；其它状态 → `Err` → 列表请求记 `Failed to fetch file list...`、文件下载记 `Failed to download...`，该源失败并回退下一源 | 有意改进 | 错误页不会被当文件。 |
+| P-118 | 下载直接覆盖本地目标，再 `LoadTranslationFile` 解析；坏内容破坏现有文件 | **两阶段暂存（`download_and_replace` 已移除）**：`update_from_source` 先把全部匹配条目下载到内存并逐个 `serde_json::from_slice` 校验；单响应 ≤16 MiB、单源累计暂存 ≤64 MiB。全部通过后才进入提交：逐文件写同目录唯一临时文件 `.rbri18n_rust_download_{pid}_{seq}.tmp`（create + write_all + flush）→ `std::fs::rename` 原子替换 → `translations::load_file` 热重载。写/重命名失败时删临时文件、保留原目标，记 `Failed to download {url}`，该源失败；已提交的前序文件保留，下一源按自身列表整批重试。下载/校验/超限失败发生在提交前，不改动任何本地文件 | 有意改进 | 校验为任意合法 JSON（与加载器一致：非对象合法但不贡献条目）。下载/校验/超限失败不混入任何 GitHub 文件；提交阶段非事务性：前序已替换的 GitHub 文件会保留，由 Gitee 按自身列表整批重试（列表一致时覆盖；若列表不同或回退源也提交失败，可能留下部分或跨源状态）。`download_and_replace`、`FileUpdateError` 已移除。 |
+| P-119 | 下载失败记 `[i18n] Failed to download <url>` | 同文案；网络错误、非 200、单响应 >16 MiB、累计暂存 >64 MiB、临时文件写/重命名失败均归此类；失败后该源尝试终止并回退下一源 | 等价（主文案）+ 新增触发场景 | 日志中的 URL 为实际请求地址（`raw_base` 覆盖时为覆盖后的地址）；写/重命名失败也会以该文案记录。 |
+| P-120 | 下载成功即 `LoadTranslationFile(localPath)` 并 `updated++`；200 的坏 JSON 也会覆盖旧文件并被计数（随后解析失败） | JSON 校验失败（200 非 JSON）→ 记 `[i18n] Failed to parse {local path}: {err}`，不进入提交、旧文件保留、不计数，该源失败并回退；校验通过的文件先暂存。全部通过后按暂存顺序替换并 `load_file`（合并），`refreshed.insert(filename)`；仅全部完成才 `complete=true` | 有意改进 | 汇总 `[i18n] Remote update: N file(s) refreshed` 的 N 为实际成功替换的去重文件数（`BTreeSet`）；全部源失败时 N 可能为 0；见 P-122。 |
+| P-121 | API 获取失败 → `[i18n] Failed to fetch file list from <apiUrl>` | `http_get` 任一失败（含 403/超时/非 200/API 响应 >16 MiB）→ 同文案 → 该源失败并回退下一源 | 等价（文案）+ 新增回退 | 非 200 与超限归为此类；Gitee 的列表请求也使用同一文案（`apiUrl` 为 Gitee API URL）。 |
+| P-122 | 汇总日志 `[i18n] Remote update: %d file(s) refreshed`（包括 0） | `run_update_inner`：某源完整成功 → 记一次 `[i18n] Remote update: {refreshed.len()} file(s) refreshed` 并返回；全部源失败 → 若至少一个源返回过非空匹配列表（`listed_any`），先记同一总结（N 为跨源去重后的实际替换数：无成功为 0，提交阶段部分成功时可 >0），再记 `[i18n] Update failed from all sources`；若没有任何源给出非空列表，则只记各源诊断与回退日志、不输出总结 | 部分等价（成功路径与 N 语义调整） | 列表为空/API 失败等 `listed=false` 的源不计入 `listed_any`。旧表述“所有失败/0 都输出汇总”已不准确。 |
+| P-123 | 无 INI 开关、无环境变量开关（总是启动更新） | 两个开关，均只在 `spawn_update` 检查：1) `AutoUpdate`（默认 `true`）经 `config::parse_bool` 解析：`true`/`1`/`yes`/`on` 启用，`false`/`0`/`no`/`off` 禁用（ASCII 大小写不敏感、允许首尾四种空白与成对双引号）；空值/无效值（含行内注释）保持默认 `true`。2) `RBR_I18N_RUST_DISABLE_UPDATE` 去除首尾空白后为 `1` 或大小写不敏感 `true` 时禁用，覆盖 `AutoUpdate=true`；其它值/未设置不影响。禁用时写日志并直接返回：`Auto-update disabled by configuration`（配置优先判定）或 `Auto-update disabled by RBR_I18N_RUST_DISABLE_UPDATE` | 新增能力（有意改进） | `spawn_update(language, i18n_dir, auto_update)`；禁用不启动线程、不访问网络/镜像，但本地翻译已在 `plugin::initialize` 中同步加载。`run_update` 不检查这两个开关（便于手动/离线调用）；环境变量仅在 `spawn_update` 读取一次。 |
+| P-124 | 无目录创建失败/线程创建失败/线程 panic 的专门处理 | 新增：`[i18n] Failed to create directory {}`、`[i18n] Failed to spawn update thread: {}`、`[i18n] Update thread panicked: {}`；回退相关新增 `[i18n] Update from {source} failed; trying {next} mirror`、`[i18n] Update failed from all sources`、`[i18n] Auto-update disabled by configuration`、`[i18n] Auto-update disabled by RBR_I18N_RUST_DISABLE_UPDATE` | 有意改进 | 线程 panic 被 `catch_unwind` 捕获并记录；回退日志仅在两源之间输出（生产为 `Update from GitHub failed; trying Gitee mirror`）。 |
+| P-125 | 无大小上限 | 单次响应（API 列表或单个文件）≤ `16 MiB`（`MAX_RESPONSE_BYTES`），超出 → 列表请求失败或 `Failed to download {url}`；一个源暂存全部已校验文件的总量 ≤ `64 MiB`（`MAX_STAGED_BYTES`），超出按 `Failed to download {url}` 处理并回退 | 有意改进 | 随附 7 个翻译文件合计约 1.7 MiB（单个约 0.22–0.29 MiB）。 |
+| P-126 | 更新线程即使 DLL 被卸载也可能继续执行 | 仍为 detached；增加超时与 panic 捕获，但仍未 join/取消；`hooks::uninstall` 不等待更新线程；禁用开关只决定是否启动线程 | 未验证（残余风险） | 与原版相同的残余风险；正常退出为进程终止。见 §7。 |
 
 ### 2.8 字体与渲染
 
@@ -220,28 +221,29 @@
 
 | # | 源 C++ | Rust | 状态 | 备注 |
 | --- | --- | --- | --- | --- |
-| P-180 | `RBRi18n.vcxproj`：Win32 Release，v143，C++20，`/MT`（静态 CRT），链接 `libMinHook.x86.lib`；x64 配置不完整 | `Cargo.toml` + `build.rs` + `.cargo/config.toml` + `rust-toolchain.toml`：`i686-pc-windows-msvc`；`.cargo/config.toml` 设 `target-feature=+crt-static`（静态 CRT，对齐 `/MT`）；纯 Rust 依赖 `detour = "=0.11.1"`（`iced-x86`/`region`/`windows-sys` 等）；`build.rs` 只检查 x86（无 `cc`、不编译 C、无 build-dependencies）；UCRT printf 符号由静态 CRT 提供（无显式 `rustc-link-lib=ucrt`） | 等价（静态 CRT 对齐 `/MT`）+ 构建改进 | 产物：Cargo 原始 `target\i686-pc-windows-msvc\release\RBRi18n_rust.dll` → 脚本暂存 `Release\RBRi18n-rust.dll`（821,760 B）；仅 i686；`dumpbin /dependents` 仅系统 DLL（无 `VCRUNTIME140.dll`/`api-ms-win-crt-*`），运行时不需 VC++ 可再发行组件；`third_party/` 不存在。 |
+| P-180 | `RBRi18n.vcxproj`：Win32 Release，v143，C++20，`/MT`（静态 CRT），链接 `libMinHook.x86.lib`；x64 配置不完整 | `Cargo.toml` + `build.rs` + `.cargo/config.toml` + `rust-toolchain.toml`：`i686-pc-windows-msvc`；`.cargo/config.toml` 设 `target-feature=+crt-static`（静态 CRT，对齐 `/MT`）；纯 Rust 依赖 `detour = "=0.11.1"`（`iced-x86`/`region`/`windows-sys` 等）；`build.rs` 只检查 x86（无 `cc`、不编译 C、无 build-dependencies）；UCRT printf 符号由静态 CRT 提供（无显式 `rustc-link-lib=ucrt`） | 等价（静态 CRT 对齐 `/MT`）+ 构建改进 | 产物：Cargo 原始 `target\i686-pc-windows-msvc\release\RBRi18n_rust.dll` → 脚本暂存 `Release\RBRi18n-rust.dll`（827,904 B，808.5 KiB；2026-12-23 含自动更新配置与回退的本地重建）；仅 i686；`dumpbin /dependents` 仅系统 DLL（无 `VCRUNTIME140.dll`/`api-ms-win-crt-*`），运行时不需 VC++ 可再发行组件；`third_party/` 不存在。 |
 | P-181 | `version.h` 1.3.2 + `RBRi18n.rc` 嵌入 PE VersionInfo | `Cargo.toml` 版本 1.0.0；`build.rs` 不嵌入 `.rc`；PE 无资源目录（resource RVA=0） | 有意偏差（未嵌入） | R-35；文件属性无版本信息；zip 名/Release tag 体现版本。 |
-| P-182 | `Package.cmd`：`Release\RBRi18n.dll` → `Release\Package\{Plugins,RBRi18n}` → `Release\RBRi18n-v<ver>.zip`；版本默认 1.0.0；复制 `RBRi18n\*`；`Compress-Archive` | `scripts/package.ps1`：`-Version`（默认 1.0.0）、`-SkipBuild`、`-OutputDir`（默认 `<root>\Release`）；从 `Release\RBRi18n-rust.dll` 与 `RBRi18n-rust\Translation.*.json` 重建 `Package\{Plugins,RBRi18n-rust}`；`ZipFile.CreateFromDirectory(..., false)` 生成 `RBRi18n-rust-v<ver>.zip`；重开 zip 校验条目集合与 DLL 大小 | 等价（布局）+ 有意改进 | 打包校验：zip 约 769 KB / 8 条目（`Plugins/RBRi18n-rust.dll` + 7 个 `RBRi18n-rust/Translation.*.json`），`testzip` OK，DLL（821,760 B）与构建产物逐字节一致；旧 `Release\Package` 每次删除重建；仅 `Translation.*.json`。结构对齐原 `Package.cmd`（两个根文件夹），目录名改为 `RBRi18n-rust/`；默认版本 1.0.0。 |
+| P-182 | `Package.cmd`：`Release\RBRi18n.dll` → `Release\Package\{Plugins,RBRi18n}` → `Release\RBRi18n-v<ver>.zip`；版本默认 1.0.0；复制 `RBRi18n\*`；`Compress-Archive` | `scripts/package.ps1`：`-Version`（默认 1.0.0）、`-SkipBuild`、`-OutputDir`（默认 `<root>\Release`）；从 `Release\RBRi18n-rust.dll` 与 `RBRi18n-rust\Translation.*.json` 重建 `Package\{Plugins,RBRi18n-rust}`；`ZipFile.CreateFromDirectory(..., false)` 生成 `RBRi18n-rust-v<ver>.zip`；重开 zip 校验条目集合与 DLL 大小 | 等价（布局）+ 有意改进 | 打包校验（2026-12-23 本地重建）：zip 771,676 bytes（约 754 KB）/ 8 条目（`Plugins/RBRi18n-rust.dll` + 7 个 `RBRi18n-rust/Translation.*.json`），`testzip` OK，DLL（827,904 B）与构建产物逐字节一致；旧 `Release\Package` 每次删除重建；仅 `Translation.*.json`。结构对齐原 `Package.cmd`（两个根文件夹），目录名改为 `RBRi18n-rust/`；默认版本 1.0.0。 |
 | P-183 | `.github/workflows/build-release.yml`：tag `v*`、msbuild、`Package.cmd`、`softprops/action-gh-release@v2`、`contents: write` | `.github/workflows/build-release.yml`：tag `v*`、`actions/checkout@v4`（`fetch-depth: 0`、`fetch-tags: true`）、`dtolnay/rust-toolchain@stable`（targets i686）、`scripts\build.ps1 -Configuration Release`、版本提取、`scripts\package.ps1 -Version ... -SkipBuild`、`scripts\release-notes.ps1` 按提交生成中文标准 release notes、`softprops/action-gh-release@v2`（`name: RBRi18n-rust <tag>`、`body_path: release-notes.md`）上传 `Release/RBRi18n-rust-v<ver>.zip`；`contents: write` | 等价（意图）+ 有意改进 | 发布说明由 `scripts/release-notes.ps1` 从上一个 `v*` 标签以来的非合并提交生成（Conventional Commits 中文分组），首次发布使用全部提交；不再使用 `generate_release_notes: true` 的通用自动文案。仓库重建后重新推送 `v1.0.0` 标签实跑成功（见仓库 Actions）。 |
-| P-184 | `README.md`（英文，陈旧：Arial Unicode MS、zh|en、menu 类别）与 `README_zh.md` | 按用户要求精简 `README.md` / `README_zh.md`，仅保留项目说明、原项目仓库地址、项目原理、配置、构建流程；构建流程末尾链接 `CONTRIBUTING.md` 说明提交规范/release notes；配置示例以代码默认 `SimHei` 为准；配置节说明 `missing-translation.json` 维护流程与注意事项（关闭游戏后合并、优先使用自定义文件以避免自动更新覆盖、勿覆盖已有译文文件、`""` 占位与旧 `null` 迁移、仅合并已翻译的非空条目、跨语言/动态文本、异常清单不覆盖）；自动更新/空值/颜色解析/限制见本文件与 ANALYSIS | 有意改进（文档） | R-31/R-32/R-33；新增 `CONTRIBUTING.md` 与 `.gitmessage`；旧英文 README 的 `Arial Unicode MS` 说明保留在 ANALYSIS/PARITY。 |
+| P-184 | `README.md`（英文，陈旧：Arial Unicode MS、zh/en、menu 类别）与 `README_zh.md` | 按用户要求精简 `README.md` / `README_zh.md`，各保持恰好 5 个 H2（项目说明、原项目仓库地址、项目原理、配置、构建流程）；构建流程末尾链接 `CONTRIBUTING.md` 说明提交规范/release notes；配置示例以代码默认 `SimHei` 为准并含 `AutoUpdate=true`；配置节说明 `AutoUpdate` 的默认值/可接受值/无效值行为、`RBR_I18N_RUST_DISABLE_UPDATE` 关系、禁用时本地翻译照常加载，以及新更新源（GitHub 主源 + Gitee 镜像整批回退）、两阶段暂存上限与关键日志；“原项目仓库地址”明确 `geekerlw/RBRi18n` 仅为历史参考、不再作为更新源；配置节另说明 `missing-translation.json` 维护流程与注意事项（关闭游戏后合并、优先使用自定义文件以避免自动更新覆盖、勿覆盖已有译文文件、`""` 占位与旧 `null` 迁移、仅合并已翻译的非空条目、跨语言/动态文本、异常清单不覆盖）；构建节说明仓库不保留自动化测试、版本 `1.0.0`；完整自动更新/空值/颜色解析/限制见本文件与 ANALYSIS | 有意改进（文档） | R-31/R-32/R-33；新增 `CONTRIBUTING.md` 与 `.gitmessage`；旧英文 README 的 `Arial Unicode MS` 说明保留在 ANALYSIS/PARITY。 |
 | P-185 | `LICENSE`（MIT，2026 Steven Lee and RBRi18n Contributors）；源码头 RBRAPI/SharedFont/DX9 归属 | `LICENSE` 保留 MIT；归属与依赖署名记录在 ANALYSIS §11、PARITY §9（精简后的 README 不再单列许可/致谢）：MIKA-N RBRAPI、DX9-Overlay-API LGPL v3（SharedFont 思路）、DX9 `CD3DFont`，以及纯 Rust `detour`（BSD-2-Clause）/`iced-x86`（MIT）/`region`（MIT）等；原 C++ 的 MinHook 仅作上游历史说明（Rust 版不 vendor、不链接） | 等价（归属保留）+ 补充 | 见 §9；`third_party/minhook/LICENSE.txt` 已不存在。 |
 | P-186 | 上游 README 曾使用预览/下载介绍图片 | 本仓库不包含任何截图/图片资源（已按要求删除）；README 不再引用图片 | 有意偏差（已移除） | 当前仓库无图片文件。 |
 | P-187 | `RBRi18n/Translation.*.json` 7 个文件 | 同名资源位于项目根下嵌套的 `RBRi18n-rust/`（与项目根同名），打包时复制 | 等价（改名） | `Translation.hu.json` 为 legacy flat；其余 6 个为分类对象；统计见 ANALYSIS §5.1。 |
 | P-188 | unit tests：无（C++ 项目无测试） | 本仓库不包含单元测试（开发期测试已按要求移除；`src/` 中 `#[cfg(test)]`/`#[test]` 为 0） | 不适用（已移除） | `Cargo.toml` 无 dev-dependencies（`tempfile` 已移除）。 |
 | P-189 | e2e：无 | E2E 宿主与测试脚本已按要求移除；仓库不含自动化测试 | 不适用（已移除） | `tools/` 不存在；scripts 仅 `build.ps1`、`package.ps1`、`release-notes.ps1`（发布说明生成，不是测试）。 |
-| P-190 | 无 `Makefile`/脚本，构建靠 VS | `scripts/build.ps1`：检查 Windows/cargo/rustup、自动补 target、直接 Release 构建（无测试步骤）、`-Configuration Debug`、校验 cargo 产物并暂存 `Release\RBRi18n-rust.dll`（大小一致/非空/PE machine `0x014C`）、打印 Cargo DLL / Product DLL 路径大小、非零退出 | 有意改进（新增） | 构建核对（纯 Rust hook 引擎版）：DLL 821,760 B、PE i386，退出 0；`package.ps1` 支持自定义 `-OutputDir`/`v` 前缀，非法版本非零退出；`release-notes.ps1` 生成 UTF-8 无 BOM Markdown。 |
+| P-190 | 无 `Makefile`/脚本，构建靠 VS | `scripts/build.ps1`：检查 Windows/cargo/rustup、自动补 target、直接 Release 构建（无测试步骤）、`-Configuration Debug`、校验 cargo 产物并暂存 `Release\RBRi18n-rust.dll`（大小一致/非空/PE machine `0x014C`）、打印 Cargo DLL / Product DLL 路径大小、非零退出 | 有意改进（新增） | 构建核对（纯 Rust hook 引擎版，2026-12-23 含自动更新配置与回退的本地重建）：DLL 827,904 B、PE i386，退出 0；`package.ps1` 支持自定义 `-OutputDir`/`v` 前缀，非法版本非零退出；`release-notes.ps1` 生成 UTF-8 无 BOM Markdown。 |
 | P-191 | 无对应（上游仅 `generate_release_notes: true` 依赖 GitHub 通用自动文案） | `CONTRIBUTING.md` + `.gitmessage` 规范 Conventional Commits；`scripts/release-notes.ps1` 读取 `git log`（非合并提交），按 type 分组、保留 scope/短哈希/正文 `- `/`* ` 子项，支持 `!` 与 `BREAKING CHANGE:`，生成固定结构 Markdown；workflow 以 `body_path` 发布 | 新增能力（发布流程改进） | 提交格式见 CONTRIBUTING.md；输出示例与分组顺序见该文件；无第三方 release-notes action/依赖。 |
 
 ---
 
 ## 3. 配置键与默认值表
 
-C++ 静态默认值（`HackMenuText.cpp:56-72`、`:613`）与 Rust `Settings::default()` 完全一致：
+C++ 既有静态默认值（`HackMenuText.cpp:56-72`、`:613`）与 Rust `Settings::default()` 的对应字段完全一致；Rust 另增 `auto_update`，默认 `true`：
 
 | 键（Rust 节 `[RBRi18n-rust]`；C++ 原版节 `[RBRi18n]`） | C++ 默认 | Rust 默认 | 解析方式 | 说明 |
 | --- | --- | --- | --- | --- |
 | `Language` | `zh` | `zh` | INI 值 → 非空则 `normalize_ini_token`；`""` → 空 | 后缀 `.<Language>.json`；`""` 边缘见 P-66 |
+| `AutoUpdate` | —（C++ 无此键，总是启动更新） | `true` | `parse_bool`：`true`/`1`/`yes`/`on` → `true`，`false`/`0`/`no`/`off` → `false`；ASCII 大小写不敏感；先 `normalize_ini_token`（去首尾四种空白、剥一层成对双引号）再 trim 四种空白；空值/无效值（含行内注释）保持默认 `true` | 仅决定是否启动后台更新线程；见 P-72/P-123；`RBR_I18N_RUST_DISABLE_UPDATE=1` 或 `true` 另可禁用并覆盖 `AutoUpdate=true` |
 | `FontFamily` | `SimHei` | `SimHei` | 同上；Rust 按 UTF-8 解码 | **旧英文 README 的 `Arial Unicode MS` 是陈旧的**；Rust 修复非 ASCII 字体名（P-65） |
 | `FontSizeSmall` | `7` | `7` | `GetLongValue` 语义（`strtol` 严格整串、十进制或 0x 十六进制、64 字节缓冲、溢出钳制） | 见 P-67 |
 | `FontSizeBig` | `8` | `8` | 同上 | 同上 |
@@ -258,7 +260,8 @@ C++ 静态默认值（`HackMenuText.cpp:56-72`、`:613`）与 Rust `Settings::de
 补充：
 
 - 节名：C++ 原版 `[RBRi18n]`；Rust 版 `[RBRi18n-rust]`（旧节不读取、无兼容回退）。键名 ASCII 大小写不敏感；未知节/键忽略；重复键后值覆盖；重复节合并。
-- INI 按 UTF-8 读取（可带 BOM）；`;`/`#` 仅整行注释；行内注释保留在值中；值首尾四种空白被去掉；引号仅对 `Language`/`FontFamily`/`DisableCategories` 每段剥离一层（颜色、字号不剥）。
+- `AutoUpdate` 是 Rust 新增键（C++ 无）：默认 `true`；`false`/`0`/`no`/`off` 关闭更新线程，`true`/`1`/`yes`/`on` 开启；大小写不敏感，允许首尾空格/制表符/换行及成对双引号；空值、无法识别的值或带行内注释的值保持默认 `true`。关闭只影响网络更新，不影响本地翻译加载。环境变量 `RBR_I18N_RUST_DISABLE_UPDATE` 的值为 `1` 或 `true`（ASCII 大小写不敏感、去首尾空白）时同样禁用，并覆盖 `AutoUpdate=true`；两者同时禁用时记录 `Auto-update disabled by configuration`。
+- INI 按 UTF-8 读取（可带 BOM）；`;`/`#` 仅整行注释；行内注释保留在值中；值首尾四种空白被去掉；引号仅对 `Language`/`AutoUpdate`/`FontFamily`/`DisableCategories` 每段剥离一层（颜色、字号不剥）。
 - 字号无范围校验：`-3`、`2147483647` 会被接受（与源一致），随后 `scaled_font_height` 的 `max(8)` 与 GDI 处理极端值。
 - 随附类别（9 个）：`cars, dailystages, misc, options, rally, stages, tuning, tutorial, weather`；旧 README 的 `menu` 不存在于随附数据（`DisableCategories=menu` 无害但无效果）。
 
@@ -294,11 +297,15 @@ C++ 同为 `[timestamp] message`，但 `std::wofstream`（文本模式 CRLF、�
 | --- | --- | --- | --- |
 | `[WriteText] Missing translation: {key}` | `HackMenuText.cpp:181` | `translations::translate_for(TextSource::WriteText, ...)` | 等价 |
 | `[MenuText] Missing translation: {key}` | `:347` | `translations::translate_for(TextSource::MenuText, ...)` | 等价 |
-| `[i18n] Failed to parse {path}: {err}` | `:513` | `translations::load_file` / `load_json_str`（`load_file` 会上报）；`updater::download_and_replace`（坏 JSON 的 200 响应，路径为本地目标） | 等价（模板）/ 新触发场景为改进 |
-| `[i18n] Failed to fetch file list from {apiUrl}` | `:556` | `updater::run_update_inner` | 等价 |
-| `[i18n] No translation files found on remote` | `:584` | `updater::run_update_inner` | 等价 |
-| `[i18n] Failed to download {url}` | `:600` | `updater::run_update_inner` | 等价 |
-| `[i18n] Remote update: {n} file(s) refreshed` | `:604` | `updater::run_update_inner` | 等价（n 含义见 P-120） |
+| `[i18n] Failed to parse {path}: {err}` | `:513` | `translations::load_file` / `load_json_str`（`load_file` 会上报）；`updater::update_from_source`（坏 JSON 的 200 响应，暂存阶段即校验，路径为本地目标） | 等价（模板）/ 新触发场景为改进（不覆盖旧文件、该源回退） |
+| `[i18n] Failed to fetch file list from {apiUrl}` | `:556` | `updater::update_from_source`（GitHub 或 Gitee 的 API 请求失败） | 等价（文案）/ 每个源分别记录 |
+| `[i18n] No translation files found on remote` | `:584` | `updater::update_from_source`（该源解析结果为空/无匹配） | 等价（文案）/ 该源记失败并回退 |
+| `[i18n] Failed to download {url}` | `:600` | `updater::update_from_source`（网络错误、非 200、单响应 >16 MiB、累计暂存 >64 MiB、写临时文件或 rename 失败） | 等价（主文案）/ 新增触发场景 |
+| `[i18n] Remote update: {n} file(s) refreshed` | `:604` | `updater::run_update_inner` | 等价（模板）/ N 与输出条件调整，见 P-122 |
+| `[i18n] Update from {source} failed; trying {next} mirror` | — | `updater::run_update_inner` | 新增（回退；生产为 `Update from GitHub failed; trying Gitee mirror`） |
+| `[i18n] Update failed from all sources` | — | `updater::run_update_inner`（所有源均未完整成功） | 新增 |
+| `[i18n] Auto-update disabled by configuration` | — | `updater::spawn_update`（`AutoUpdate=false`/`0`/`no`/`off`） | 新增 |
+| `[i18n] Auto-update disabled by RBR_I18N_RUST_DISABLE_UPDATE` | — | `updater::spawn_update`（环境变量为 `1`/`true`，且 `AutoUpdate` 未先禁用） | 新增 |
 | `[i18n] Loaded {n} local translation file(s) for language '{lang}'` | — | `plugin::initialize` | 新增 |
 | `[i18n] Hooks installed` | — | `hooks::install` | 新增 |
 | `[i18n] Hook installation failed: {err}` | — | `hooks::install` | 新增 |
@@ -322,7 +329,7 @@ C++ 同为 `[timestamp] message`，但 `std::wofstream`（文本模式 CRLF、�
 | `[i18n] Failed to parse missing translation file {path}: {err}` | — | `translations::MissingReport::configure` | 新增（缺失清单非 UTF-8、非法 JSON 或结构不受支持；本次运行不改写该文件） |
 | `[i18n] Failed to write missing translation file {path}: {err}` | — | `translations::MissingReport::persist` | 新增（序列化/临时文件/重命名失败；下次新缺失或清理时重试） |
 
-> 上表“新增”行均不改变已有日志的文案；missing 去重集合在 `TranslationStore` 内、跨 `WriteText`/`MenuText` 共用（同 `g_loggedMisses`）。缺失清单的读/解析/写入失败日志仅为诊断，不改变 `Missing translation` 日志与原文回退；清单读写失败不会影响渲染。
+> 上表“新增”行均不改变已有日志的文案；missing 去重集合在 `TranslationStore` 内、跨 `WriteText`/`MenuText` 共用（同 `g_loggedMisses`）。缺失清单的读/解析/写入失败日志仅为诊断，不改变 `Missing translation` 日志与原文回退；清单读写失败不会影响渲染。自动更新的汇总 `Remote update` 在某源完整成功时输出一次；全部源失败时仅当至少一个源返回过非空匹配列表才输出（N 为实际成功替换的去重文件数，可能为 0），随后总是输出 `Update failed from all sources`。回退日志只在还有下一源时输出。
 
 ---
 
@@ -339,14 +346,14 @@ C++ 同为 `[timestamp] message`，但 `std::wofstream`（文本模式 CRLF、�
 | D-05 | 翻译文件加载顺序 | `directory_iterator` 未定义顺序 | 按文件名升序 | 改进 | R-16 |
 | D-06 | 顶层非对象 JSON | nlohmann `items()` 对数组产生的键是索引字符串 `"0","1",...`，因此顶层数组（字符串元素→键值；对象元素→类别）可能被加载 | 仅接受顶层对象；数组/标量贡献 0 条，不报错 | **行为差异（非改进）** | 随附翻译均为对象；见 P-97 |
 | D-07 | 读取失败 | 静默 | `[i18n] Failed to read ...` | 改进 | P-98 |
-| D-08 | 更新网络栈 | `URLDownloadToFileA`，无 UA（GitHub API 403）、无超时/代理/重定向控制 | WinHTTP；UA `RBRi18n-rust/1.0.0`；Accept/API 版本；10/10/10/20 s 超时；自动/默认代理；不跟随 HTTPS→HTTP | 改进 | P-110..P-124 |
-| D-09 | 下载写入策略 | 直接覆盖目标；坏内容也会替换本地文件；成功即计数 | 读入内存 → 16 MiB 上限 → JSON 校验 → 唯一临时文件 → 原子 rename；失败保留旧文件；仅校验通过计数 | 改进 | R-17；P-118/P-120 |
-| D-10 | 200 非 JSON / HTTP 非 200 | `URLDownloadToFileA` 可能把错误页写入文件；仅按 HRESULT 计数；随后解析报错 | 非 200 视为下载失败；200 非 JSON 记 `Failed to parse {local path}`，不覆盖、不计数 | 改进 | 同上 |
+| D-08 | 更新网络栈 | `URLDownloadToFileA`，无 UA（GitHub API 403）、无超时/代理/重定向控制 | WinHTTP（GitHub 与 Gitee 共用）；UA `RBRi18n-rust/1.0.0`；每个源的 API 列表带 Accept/API 版本，文件下载带 `Accept: */*`；10/10/10/20 s 超时；自动/默认代理；不跟随 HTTPS→HTTP | 改进 | P-110..P-124 |
+| D-09 | 下载写入策略 | 直接覆盖目标；坏内容也会替换本地文件；成功即计数 | 两阶段暂存：先把全部匹配文件下载并 JSON 校验到内存（单响应 ≤16 MiB、单源累计 ≤64 MiB），全部成功才逐文件写唯一临时文件 → 原子 rename → `load_file`；下载/校验失败不改动本地文件并回退下一源；提交阶段写/rename 失败清理临时文件、保留旧目标、已提交前序文件保留，下一源整批重试；仅实际替换的去重文件计数 | 改进 | R-17；P-118/P-120 |
+| D-10 | 200 非 JSON / HTTP 非 200 | `URLDownloadToFileA` 可能把错误页写入文件；仅按 HRESULT 计数；随后解析报错 | 非 200 视为列表/下载失败并回退下一源；200 非 JSON 在暂存阶段记 `Failed to parse {local path}`，不覆盖、不计数、该源回退 | 改进 | 同上 |
 | D-11 | API 临时文件 | 写 `_api_response.tmp` 后删除；崩溃可能残留 | 响应读入内存，不创建 | 改进 | — |
 | D-12 | 下载文件名 | 直接取 URL 最后一段，无合法性检查 | 额外要求安全纯文件名（拒绝 `..`、分隔符、`:`、NUL、控制字符） | 加固 | P-113 |
-| D-13 | 响应大小 | 无上限 | 单次 API/文件响应 ≤16 MiB | 加固 | — |
-| D-14 | 更新开关 | 无 | `RBR_I18N_RUST_DISABLE_UPDATE=1|true`（忽略大小写/首尾空白）关闭 `spawn_update` | 新增（调试/离线） | P-123 |
-| D-15 | 更新线程 | `CreateThread` detached；无 panic 防护 | `std::thread` 具名 `RBRi18n-rust-Update`、detached；panic 捕获并记日志；仍不 join/取消 | 改进（残余风险保留） | `UPDATE_THREAD_NAME` 常量；§7 第 5 条 |
+| D-13 | 响应/暂存大小 | 无上限 | 单次 API/文件响应 ≤16 MiB；单源暂存已校验文件总量 ≤64 MiB（超出按下载失败处理并回退） | 加固 | `MAX_RESPONSE_BYTES`/`MAX_STAGED_BYTES`；P-125 |
+| D-14 | 更新开关 | 无 | `AutoUpdate`（INI，默认 `true`；`false`/`0`/`no`/`off` 禁用，`true`/`1`/`yes`/`on` 启用；大小写不敏感、允许首尾空白与成对引号；无效值保持默认 `true`）与 `RBR_I18N_RUST_DISABLE_UPDATE=1`/`true`（去首尾空白/忽略大小写）都在 `spawn_update` 检查；禁用只跳过更新线程并记日志，本地翻译照常加载；环境变量覆盖 `AutoUpdate=true` | 新增（配置开关 + 调试/离线） | P-123；`config.rs::parse_bool`、`updater.rs::updates_disabled` |
+| D-15 | 更新线程 | `CreateThread` detached；无 panic 防护 | `std::thread` 具名 `RBRi18n-rust-Update`、detached；`spawn_update(language, i18n_dir, auto_update)`；panic 捕获并记日志；仍不 join/取消 | 改进（残余风险保留） | `UPDATE_THREAD_NAME` 常量；§7 第 5 条 |
 | D-16 | 钩子安装失败 | 置位后直接 return，半安装、无回滚/日志 | 单事务 `enable_all` 全有或全无；失败回滚事务并丢弃禁用态 detour、释放字体/队列、记录失败、`INSTALLED=false`；panic 同样回滚并记日志 | 改进 | R-05；P-54 |
 | D-17 | 菜单钩子目标不可读 | `MH_CreateHook` 失败后 return（留下已装 vtable 钩子） | 跳过菜单钩子并记日志，继续装 EndScene；`InlineHook::new`（`RawDetour`）失败才整体回滚 | 改进 | `menu_text_draw_target`；P-44 |
 | D-18 | 卸载方式 | `MH_DisableHook`；EndScene 重读设备 vtable；不 Remove；不检查 | `disable_all` 单事务恢复原始字节（`InlineHook` 拥有目标/补丁状态，不重读设备 vtable）；失败回退并记日志；先恢复钩子再释放资源 | 改进 | R-19；P-46 |
@@ -367,10 +374,11 @@ C++ 同为 `[timestamp] message`，但 `std::wofstream`（文本模式 CRLF、�
 | D-33 | 导出表 | 显式导出 `RBR_CreatePlugin` | PE 导出表额外含 `DllMain` | 偏差（无害） | PE 静态核对；P-08 |
 | D-34 | 构建工具链 | MSBuild/vcxproj、`libMinHook.x86.lib`（C 库） | Cargo + 纯 Rust `detour`/`iced-x86` hook 引擎；**无 `cc`、不编译 C**、无 build-dependencies；`build.rs` 仅检查 x86；UCRT 变参格式化符号由静态 CRT 提供（无显式 `rustc-link-lib=ucrt`） | 改进（构建） | `build.rs`；`build.ps1`；`Cargo.lock` |
 | D-37 | 运行库依赖 | Release 用 `/MT` 静态 CRT（无 VC++ 运行库依赖） | `.cargo/config.toml` 对 `i686-pc-windows-msvc` 设 `rustflags=["-C","target-feature=+crt-static"]`，Rust 与所有依赖（含 `detour`/`iced-x86`）全部静态链接 CRT；`dumpbin /dependents` 仅系统 DLL，无 `VCRUNTIME140.dll`/`api-ms-win-crt-*` | 等价（对齐 `/MT`）+ 改进 | `.cargo/config.toml`；`dumpbin /dependents` 静态核对 |
-| D-38 | hook 引擎 | 原版 vendor C 库 MinHook（`ThirdParty/MinHook/`、`libMinHook.x86.lib`），`MH_*` 生命周期 | `src/inline_hook.rs` 封装纯 Rust `detour = "=0.11.1"`（`RawDetour` + `Transaction` + `Threads`；`iced-x86` 解码/重定位/编码）；`enable_all`/`disable_all` 用 `Threads::All`（挂起线程/迁移 PC），失败记日志回退 `Threads::None`；`third_party/` 删除、无 `cc`/C 编译；DLL 因 `iced-x86` 增大（最终 821,760 B） | 改进（实现替换） | R-05/R-19；`third_party` 不存在 |
+| D-38 | hook 引擎 | 原版 vendor C 库 MinHook（`ThirdParty/MinHook/`、`libMinHook.x86.lib`），`MH_*` 生命周期 | `src/inline_hook.rs` 封装纯 Rust `detour = "=0.11.1"`（`RawDetour` + `Transaction` + `Threads`；`iced-x86` 解码/重定位/编码）；`enable_all`/`disable_all` 用 `Threads::All`（挂起线程/迁移 PC），失败记日志回退 `Threads::None`；`third_party/` 删除、无 `cc`/C 编译；DLL 因 `iced-x86` 增大（2026-12-23 本地重建 827,904 B） | 改进（实现替换） | R-05/R-19；`third_party` 不存在 |
 | D-35 | 默认打包版本 | `Package.cmd` 默认 1.0.0（与 `version.h` 1.3.2 不一致，属上游陈旧） | `package.ps1` 默认 1.0.0，与当前产品版本 `Cargo.toml` 一致 | 调整/对齐 | 用户要求产品版本改为 1.0.0；本地构建/打包脚本；R-33 |
-| D-36 | 文档 | 英文 README 陈旧（Arial Unicode MS、`zh|en`、`menu` 类别） | 中英文 README 重写为真实行为，并注明旧英文 README 陈旧 | 改进 | — |
+| D-36 | 文档 | 英文 README 陈旧（Arial Unicode MS、`zh/en`、`menu` 类别） | 中英文 README 重写为真实行为，并注明旧英文 README 陈旧 | 改进 | — |
 | D-39 | 缺失翻译清单 | 无；缺 key 只写 `Missing translation` 日志 | 额外维护 `missing-translation.json`：flat `key: ""`、按 key 排序；未翻译占位为 `""`，已填非空译文保留；旧版 `null` 迁移为 `""`；跨运行累积未翻译项；启动与热重载时自动清理已翻译项（含值为 `""` 的已存在 key，沿用查找语义）；不可读/非法 JSON/结构不受支持时不覆盖；清单不作为翻译源、原日志保留 | 新增能力（改进） | P-104；README 配置节（关闭游戏后合并翻译、仅合并已翻译的非空条目、勿覆盖已有译文文件、单文件跨语言注意） |
+| D-40 | 自动更新数据源与回退 | 单一上游仓库 `geekerlw/RBRi18n`（`main`、`RBRi18n/`）；失败即结束，无备源 | 主源 GitHub `XCLHove/RBRi18n-rust`（`main`、`RBRi18n-rust/`，API `https://api.github.com/repos/XCLHove/RBRi18n-rust/contents/RBRi18n-rust?ref=main`）；该源任一列表获取/解析失败、无匹配、下载/校验/超限失败或提交失败后，整批回退 Gitee 镜像 `xclhove/RBRi18n-rust`（同一目录/分支，API `https://gitee.com/api/v5/repos/xclhove/RBRi18n-rust/contents/RBRi18n-rust?ref=main`）；GitHub 完整成功时不触达 Gitee；回退记 `Update from GitHub failed; trying Gitee mirror`，全失败记 `Update failed from all sources` | 改进（数据源变更 + 可用性增强） | P-111/P-118/P-122/P-124；`updater.rs` 常量与 `UpdateSource`/`UpdateContext` |
 
 **保留（未改变）的 C++ 行为**（容易误以为会“顺手修掉”的点）：
 
@@ -385,7 +393,7 @@ C++ 同为 `[timestamp] message`，但 `std::wofstream`（文本模式 CRLF、�
 - 硬编码 RBR 原版地址与 32 位布局（沿用原 C++ 1.3.2 的假设；未在真实 RBR 上核验）。
 - 更新线程 detached；卸载不等待。
 - 字体逐字贴图 + 逐字 `DrawPrimitive`（无图集/合批）。
-- 自动更新只处理当前语言；不清除已删除键；无签名/哈希/重试。
+- 自动更新只处理当前语言；不清除已删除键；无签名/哈希校验；同一源内无重试/退避（仅失败后整批回退到下一源一次，生产为 GitHub → Gitee）；GitHub 完整成功时不触达 Gitee。
 - `RBR_CreatePlugin` 单例、`GetName` 返回 `"RBRi18n-rust"`、7 个回调为空。
 
 ---
@@ -396,34 +404,36 @@ C++ 同为 `[timestamp] message`，但 `std::wofstream`（文本模式 CRLF、�
 2. **设备 Reset / 设备丢失**（R-03，P-148）：未实现 Reset 钩子或自动重建；`D3DPOOL_DEFAULT` 的 VB/状态块在 Reset 后失效；共享 MANAGED 纹理保留。按原版限制记录。
 3. **`g_bD3DFontReleaseStateBlocks` 开关未移植**（P-149）：Rust 始终在 Invalidate/Drop 释放 VB/状态块（= C++ 默认 TRUE）。原版注释提到全屏退出时若 Pacenote 插件未安装可置 FALSE 规避；Rust 无此开关，也不探测 Pacenote。若真实 RBR 全屏退出在 DX 已销毁后调用析构，存在释放顺序风险，需实机确认。
 4. **多 D3D9 设备**（与 C++ 相同的限制）：共享字形缓存键仅 `(name,height,flags)`，与 C++ 相同；若设备被完全重建而非 Reset，旧设备的纹理可能被新设备上的 Font 复用。当前未把设备身份纳入键。
-5. **更新线程 detached**（R-04/P-126）：`std::thread::spawn` 后不 join/不取消；虽然有 5s 延迟、超时、panic 捕获，DLL 提前卸载时仍可能执行已卸载代码。正常退出进程终止不受影响。
+5. **更新线程 detached**（R-04/P-126）：`std::thread::spawn` 后不 join/不取消；虽然有 5s 延迟、超时、panic 捕获，DLL 提前卸载时仍可能执行已卸载代码。正常退出进程终止不受影响。`AutoUpdate=false` 或 `RBR_I18N_RUST_DISABLE_UPDATE=1|true` 时不启动线程，因而该次运行不存在此风险。
 6. **设备为空时的半安装**（R-06/P-45）：与原版一致；`GetName` 时设备不可用 → 文本被吞/队列增长、EndScene 缺失；不重试解析。真实 RBR 中 `GetName` 通常在设备就绪后调用；若遇到该情况，目前只能重启或等待环境稳定（与 C++ 同）。
 7. **`0x4728F0` 反汇编假设**：`a2/a3` 为整数坐标、`a4` 为宽格式串、返回值可忽略；沿用原 C++ 1.3.2 的假设，未在真实 RBR 上单独验证；其它版本/补丁可能不同。
-8. **GitHub 自动更新**：未在 CI 中真实联网；开发期的本地 HTTP 服务器与真实 GitHub 冒烟验证已随测试一并移除，当前仓库不含自动化测试。GitHub API 限流/未来字段变化未覆盖；WinHTTP 的 TLS/代理在真实网络环境未验证。
+8. **GitHub 主源 / Gitee 镜像自动更新**：未在 CI 中真实联网；当前仓库不含自动化测试。本次（2026-12-23）在仓库外用临时 HTTP mock、临时 harness 与真实 WinHTTP 验证了配置解析/禁用、GitHub 各阶段失败后的回退、下载/校验/暂存失败不修改本地文件、暂存上限与提交阶段失败边界。真实网络下验证了 GitHub 主源下载（`zh` 成功时不触达 Gitee），以及把主源仓库名改为不存在路径触发 GitHub 404 后，由 Gitee API + 302 重定向完成下载。仍有限制/未覆盖：GitHub/Gitee 限流与未来字段变化、真实服务中断（仅以 404 触发回退）、镜像滞后或内容不一致、两源同时不可用的真实网络、代理/PAC/认证环境（直连 TLS 已验证）、真实 RBR 进程内端到端；CI 未联网。
 9. **CI workflow**：已实跑 `v1.0.0` 标签（仓库重建后重新运行，全部步骤 success，记录见仓库 Actions）；本地也运行了 `build.ps1`/`package.ps1`/`release-notes.ps1`。后续标签的增量 release notes 仅在本地临时分支测试过，尚未再次触发真实 Release。
 10. **PE 版本资源**未嵌入（R-35）；导出表多一个 `DllMain`（无害）。
 11. **顶层 JSON 数组**不再加载（D-06）；与 C++ 的差异仅影响非对象文档，随附数据不受影响。
 12. **`WriteText` 非 UTF-8 键**不记 missing（D-31）；纯边缘。
 13. **纯 Rust hook 引擎在真实 RBR 中的行为未验证**：`detour` 的 `Threads::All` 挂起/PC 迁移与 `Threads::None` 回退、目标函数序言可重定位性、卸载恢复均未在真实游戏线程/UI 函数/异常保护线程上验证；当前仓库不含自动化测试覆盖这些路径（开发期验证已按要求移除），回退仅由代码日志路径体现。
 14. **缺失翻译清单未在真实 RBR 中实跑**：写入/清理逻辑仅由外部临时校验覆盖（不在仓库内）；清单针对当前加载的翻译表维护，不按 `Language` 分文件（切换语言前应处理/备份）；完全格式化后的菜单文本（可能含时间、车手名等动态内容）也会按原样记录，可能出现一次性条目；自动更新只合并、不删旧 map，若本地翻译文件被覆盖后 key 再次缺失，需下次启动并再次命中才会重新进入清单。清单无法读取、JSON 无效或结构不受支持时本次运行只记日志、不覆盖原文件；写入失败会记日志，并在后续新缺失或清理时重试。
+15. **自动更新开关、回退与暂存边界未在仓库内自动覆盖**：`AutoUpdate`/环境变量解析、禁用日志、GitHub→Gitee 回退与全失败日志、两阶段暂存（单响应 16 MiB、单源 64 MiB）、提交阶段失败后前序文件保留、成功时不触达 Gitee 等路径，已由本次仓库外临时验证（本地 mock、临时 harness 与真实 WinHTTP，均未提交）及源码核对确认；当前仓库不含这些测试。真实 GitHub 主源下载、GitHub 404→Gitee 302 下载已验证；真实服务中断/限流、镜像滞后、代理/PAC 与真实 RBR 端到端仍未覆盖。
 
 ---
 
 ## 8. 构建与静态产物核对
 
-> 本仓库**不包含自动化测试**：单元测试与 E2E 宿主/测试脚本已按要求移除；开发期验证结果不再随仓库保留。以下仅为构建、打包与 PE/zip 静态核对。
+> 本仓库**不包含自动化测试**：单元测试与 E2E 宿主/测试脚本已按要求移除；开发期验证结果不再随仓库保留。以下为构建、打包、PE/zip 静态核对与仓库外临时验证（未提交）。
 
 ### 8.1 构建与打包
 
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
-| 构建脚本 | `pwsh -NoProfile -File scripts\build.ps1` | 无测试步骤；`cargo build --target i686-pc-windows-msvc --release` → cargo 原始产物 `target\i686-pc-windows-msvc\release\RBRi18n_rust.dll` → 暂存 `Release\RBRi18n-rust.dll`；**821,760 bytes**（802.5 KiB）；PE machine `0x014C`；退出 0 |
-| 打包脚本 | `pwsh -NoProfile -File scripts\package.ps1 -Version 1.0.0 -SkipBuild` | 重建 `Release\Package\{Plugins\RBRi18n-rust.dll, RBRi18n-rust\Translation.*.json}`；生成 `Release\RBRi18n-rust-v1.0.0.zip` **约 769 KB / 8 条目**（本次 clean 重建后 768,820 bytes）；重开 zip 校验通过；退出 0 |
-| zip 静态核对 | Python `zipfile` | 8 条目：`Plugins/RBRi18n-rust.dll`（821,760 B，与 `Release\RBRi18n-rust.dll` 逐字节一致）+ 7 个 `RBRi18n-rust/Translation.*.json`；zip 完整性校验无损坏 |
+| 构建脚本 | `pwsh -NoProfile -File scripts\build.ps1` | 2026-12-23 本地重建（含自动更新配置与回退）：无测试步骤；`cargo build --target i686-pc-windows-msvc --release` → cargo 原始产物 `target\i686-pc-windows-msvc\release\RBRi18n_rust.dll` → 暂存 `Release\RBRi18n-rust.dll`；**827,904 bytes**（808.5 KiB）；PE machine `0x014C`；退出 0 |
+| 打包脚本 | `pwsh -NoProfile -File scripts\package.ps1 -Version 1.0.0 -SkipBuild` | 2026-12-23 本地重建：重建 `Release\Package\{Plugins\RBRi18n-rust.dll, RBRi18n-rust\Translation.*.json}`；生成 `Release\RBRi18n-rust-v1.0.0.zip` **771,676 bytes（约 754 KB）/ 8 条目**；重开 zip 校验通过；退出 0 |
+| zip 静态核对 | Python `zipfile` / 打包脚本校验 | 8 条目：`Plugins/RBRi18n-rust.dll`（827,904 B，与 `Release\RBRi18n-rust.dll` 逐字节一致）+ 7 个 `RBRi18n-rust/Translation.*.json`（fi 244,474、hu 234,578、jp 261,887、pt 244,725、ru 300,455、zh-Hant 239,069、zh 240,387 bytes，未随本次更新变化）；zip 完整性校验无损坏 |
 | PE 静态核对 | Python 解析 | machine `0x014C`；opt magic `0x10B`；导出：`RBR_CreatePlugin`、`DllMain`；资源目录 RVA=0（无 VersionInfo）；导入仅系统 DLL（`kernel32`/`gdi32`/`winhttp`/`user32`/`oleaut32`/`api-ms-win-core-synch-l1-2-0`/`bcryptprimitives`/`ntdll`）——无 `VCRUNTIME140.dll`/`api-ms-win-crt-*`（静态 CRT） |
-| GitHub Actions | tag `v1.0.0` 实跑（仓库重建后重新运行） | **success**：Checkout、Rust toolchain、Build、版本提取、Package、Generate release notes from commits、Upload zip、Post Checkout 全部 success；Release 为 `RBRi18n-rust v1.0.0`，上传资产 `RBRi18n-rust-v1.0.0.zip`；无测试步骤 |
+| 自动更新临时验证（仓库外，未提交） | 本地 HTTP mock + 临时 harness + 真实 WinHTTP | `AutoUpdate` 各值/重复键/旧节；禁用路径不创建线程/不联网并记录原因（本地翻译加载位于调用之前）；GitHub 列表/下载/非 JSON/响应或暂存超限失败后回退 Gitee；下载/校验阶段两源失败保留旧文件、临时文件清理；成功不触达 Gitee；提交阶段失败的边界；真实 GitHub `zh` 主源下载成功；主源仓库名错误触发 GitHub 404 后 Gitee API + 302 真实下载成功 |
+| GitHub Actions | tag `v1.0.0` 实跑（仓库重建后重新运行） | **success**：Checkout、Rust toolchain、Build、版本提取、Package、Generate release notes from commits、Upload zip、Post Checkout 全部 success；Release 为 `RBRi18n-rust v1.0.0`，上传资产 `RBRi18n-rust-v1.0.0.zip`；无测试步骤。**远程 Release 资产仍是上一轮 CI 产物**；本次含自动更新配置与回退的 827,904 B DLL / 771,676 B zip 仅为本地重建验证，未重新上传或触发 CI |
 
-> 哈希与精确大小：**不固定记录**。DLL 的 SHA-256 随 clean 重建（Rust/MSVC 链接）变化；zip 大小/哈希随构建与打包时间变化。文档只记录稳定的 DLL 大小 **821,760 B** 与“zip 约 769 KB / 8 条目”。
+> 哈希与精确大小：**不固定记录**。DLL 的 SHA-256 随 clean 重建（Rust/MSVC 链接）变化；zip 大小/哈希随构建与打包时间变化。文档记录 2026-12-23 含自动更新配置与回退的本地重建结果：DLL **827,904 B**（808.5 KiB），zip **771,676 B（约 754 KB）/ 8 条目**。远程 `v1.0.0` Release 资产未随这次本地重建更新。
 
 ### 8.2 构建/打包命令
 
@@ -450,16 +460,16 @@ pwsh -File scripts\package.ps1 -Version 1.0.0 -SkipBuild  # 打包 Release\RBRi1
 
 ## 10. 复核记录与最终状态
 
-- **已核对（最终源码/产物，2026-12-23，纯 Rust hook 引擎版）**：全部 `src/*.rs`（含 `src/inline_hook.rs`、改写后的 `hooks.rs`、`DllMain` 无 attach 初始化；`#[cfg(test)]`/`#[test]` 为 0）、`build.rs`（仅 x86 检查/rerun，无 C 编译、无显式 `ucrt` 链接）、`Cargo.toml`（`detour = "=0.11.1"`；无 dev/build-dependencies）、`Cargo.lock`（`detour 0.11.1`、`iced-x86 1.22.0`、`region 4.0.2`、`windows-sys 0.61.2` 等；无 `tempfile`）、`.cargo/config.toml`（`+crt-static`）、`rust-toolchain.toml`、`scripts/build.ps1`、`scripts/package.ps1`、`.github/workflows/build-release.yml`、`README.md`/`README_zh.md`、项目根嵌套资源目录 `RBRi18n-rust/Translation.*.json` 统计、构建产物 PE 导出/导入/资源/zip 静态核对。**`third_party/`、`tools/` 与图片资源不存在**；仓库不含 `tests/`、自动化测试与测试脚本。
+- **已核对（最终源码/产物，2026-12-23，纯 Rust hook 引擎版，含自动更新配置与回退）**：全部 `src/*.rs`（含 `src/inline_hook.rs`、改写后的 `hooks.rs`、`DllMain` 无 attach 初始化；`#[cfg(test)]`/`#[test]` 为 0）、`build.rs`（仅 x86 检查/rerun，无 C 编译、无显式 `ucrt` 链接）、`Cargo.toml`（`detour = "=0.11.1"`；无 dev/build-dependencies）、`Cargo.lock`（`detour 0.11.1`、`iced-x86 1.22.0`、`region 4.0.2`、`windows-sys 0.61.2` 等；无 `tempfile`）、`.cargo/config.toml`（`+crt-static`）、`rust-toolchain.toml`、`scripts/build.ps1`、`scripts/package.ps1`、`.github/workflows/build-release.yml`、`README.md`/`README_zh.md`、`CONTRIBUTING.md`、项目根嵌套资源目录 `RBRi18n-rust/Translation.*.json` 统计、构建产物 PE 导出/导入/资源/zip 静态核对。`config.rs`：`DEFAULT_AUTO_UPDATE=true`、`Settings.auto_update`、`parse_bool`；`updater.rs`：`GITHUB_REPO`/`GITEE_REPO`/`GITHUB_API_BASE`/`GITEE_API_BASE`/`TRANSLATIONS_DIR`/`UPDATE_REF`、`UpdateSource`/`UpdateContext`、`spawn_update(language, i18n_dir, auto_update)`、`update_from_source` 两阶段暂存与回退、`run_update_inner` 汇总；旧 `REPO`/`DEFAULT_API_BASE`/`download_and_replace`/`FileUpdateError` 已移除。**`third_party/`、`tools/` 与图片资源不存在**；仓库不含 `tests/`、自动化测试与测试脚本。
 - **已核对通过（构建/打包/静态检查）**：
-  1. `scripts/build.ps1`：无测试步骤；Release 构建成功；cargo 原始产物 `target\i686-pc-windows-msvc\release\RBRi18n_rust.dll` 暂存为 `Release\RBRi18n-rust.dll`；**821,760 bytes**（802.5 KiB）；PE i386；退出 0。DLL SHA-256 随 clean 重建可能变化，不固定记录。
-  2. `scripts/package.ps1 -Version 1.0.0 -SkipBuild`：`Release\RBRi18n-rust-v1.0.0.zip`，8 条目；约 769 KB（本次重建后 768,820 bytes）；zip 内 `Plugins/RBRi18n-rust.dll` 与磁盘产物逐字节一致；zip 完整性校验无损坏；退出 0。zip 哈希/精确大小不固定记录。
+  1. `scripts/build.ps1`（2026-12-23 本地重建，含自动更新配置与回退）：无测试步骤；Release 构建成功；cargo 原始产物 `target\i686-pc-windows-msvc\release\RBRi18n_rust.dll` 暂存为 `Release\RBRi18n-rust.dll`；**827,904 bytes**（808.5 KiB）；PE i386；退出 0。DLL SHA-256 随 clean 重建可能变化，不固定记录。
+  2. `scripts/package.ps1 -Version 1.0.0 -SkipBuild`（2026-12-23 本地重建）：`Release\RBRi18n-rust-v1.0.0.zip`，8 条目；771,676 bytes（约 754 KB）；zip 内 `Plugins/RBRi18n-rust.dll` 为 827,904 B，与磁盘产物逐字节一致；zip 完整性校验无损坏；退出 0。zip 哈希/精确大小不固定记录；远程 Release 未重新上传。
   3. PE：仅系统 DLL（静态 CRT，无 VCRUNTIME/MSVCP/UCRT 动态依赖）；导出 `RBR_CreatePlugin`、`DllMain`；资源目录为空（无 PE 版本资源）。
   4. 仓库清理：`src/` 无 `#[cfg(test)]`/`#[test]`；`tools/`、测试脚本与图片资源均已删除；`scripts/` 仅 `build.ps1`、`package.ps1`、`release-notes.ps1`（发布说明生成，不是测试）；`Cargo.toml` 无 dev-dependencies；`Cargo.lock` 无 `tempfile`。
-- **已修正的文档事项**：产品/运行时标识更名为 `RBRi18n-rust`；`third_party/minhook` 删除、MinHook 改为纯 Rust `detour`/`iced-x86`（仅保留上游历史说明）；测试/E2E 宿主/脚本与图片相关内容全部移除；`build.rs` 不编译 C；`cc`/`tempfile` 移除；README 中英文同步；`MinHook` 只在上游/已替换语境、`third_party` 只在“已删除/上游原版”语境出现。**本仓库不包含自动化测试**。
+- **已修正的文档事项**：产品/运行时标识更名为 `RBRi18n-rust`；`third_party/minhook` 删除、MinHook 改为纯 Rust `detour`/`iced-x86`（仅保留上游历史说明）；测试/E2E 宿主/脚本与图片相关内容全部移除；`build.rs` 不编译 C；`cc`/`tempfile` 移除；README 中英文同步；**自动更新改为本项目 GitHub 主源 + Gitee 镜像回退（`geekerlw/RBRi18n` 仅作历史参考），补充 `AutoUpdate` 开关、禁用/回退/全失败日志、两阶段暂存与 16/64 MiB 上限，清除“仍从上游更新/仅 GitHub/无回退”的旧说法**；`MinHook` 只在上游/已替换语境、`third_party` 只在“已删除/上游原版”语境出现。**本仓库不包含自动化测试**。
 - **剩余未验证（不是文档遗漏）**：
   1. 真实 RBR 游戏内运行：真实 D3D9 设备渲染（Resize/Reset/全屏切换）、真实字体观感/多 DPI、`0x4728F0` 排版与退出顺序、硬编码地址/结构在真实 RBR 版本上的可用性。
   2. 纯 Rust hook 引擎在真实 RBR 多线程环境下的表现：`detour` 的 `Threads::All` 挂起/PC 迁移与 `Threads::None` 回退、目标函数序言可重定位性、卸载恢复；当前仓库不含自动化测试，未在真实游戏线程/UI 函数/异常保护线程上验证。
   3. 后续标签的 GitHub Actions 增量 release notes：`v1.0.0` 首次发布已实跑成功；previous-tag 区间逻辑仅本地临时分支验证，尚未再次触发真实 Release。
-  4. GitHub API 未来字段/限流变化、代理/认证等真实网络边缘（开发期本地 HTTP 与真实冒烟验证已随测试移除；当前仓库不含自动化测试）。
+  4. GitHub/Gitee API 未来字段/限流变化、真实服务中断、Gitee 镜像滞后/内容一致性、代理/PAC/认证等网络边缘；真实 GitHub 主源、GitHub 404→Gitee 302 下载与仓库外 mock 回退/暂存验证已完成，但当前仓库不含这些测试，CI 未联网，真实 RBR 端到端未跑。
 - 文档与源码若有差异，以源码为准并更新本文件与 ANALYSIS。
