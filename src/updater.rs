@@ -596,16 +596,23 @@ fn write_and_replace(local_path: &Path, bytes: &[u8]) -> Result<(), ()> {
 ///
 /// * `name` must be a string longer than `suffix` and ending with `suffix`
 ///   (same rule as the C++: `name.size() > suffix.size()` and suffix match);
+/// * the generated per-language missing report (`missing-translation` +
+///   `suffix`, e.g. `missing-translation.zh.json`) is skipped whether it
+///   appears as `name` or as the URL's file name; it is a local work list, not
+///   a translation to download or overwrite;
 /// * `download_url` must be a non-empty string;
 /// * `filename` is taken from the part of `download_url` after its **last**
 ///   `/` (not from `name`; the C++ did the same), and must be a safe plain
 ///   file name: non-empty, not `.`/`..`, no `/` or `\` or `:` or NUL or any
-///   other control character.  This extra hardening prevents a malicious or
-///   malformed listing from writing outside `i18n_dir`; normal GitHub
-///   `download_url`s are unaffected.  `?query`/`#fragment` are not stripped, so
-///   a URL with one would yield a filename containing those characters (GitHub
-///   `download_url`s have none); such names are not rejected here but will
-///   fail to write on Windows and be logged as download failures.
+///   other control character, and no trailing `.` or space (which Windows
+///   strips, letting such a name alias another file).  This extra hardening
+///   prevents a malicious or malformed listing from writing outside
+///   `i18n_dir` or over a protected name such as the missing report; normal
+///   GitHub/Gitee `download_url`s are unaffected.  `?query`/`#fragment` are
+///   not stripped, so a URL with one would yield a filename containing those
+///   characters (normal API `download_url`s have none); such names are not
+///   rejected here but will fail to write on Windows and be logged as download
+///   failures.
 ///
 /// Non-object items, wrong-typed fields, and documents that are not a JSON
 /// array are skipped / yield an empty vector (the C++ swallowed JSON errors and
@@ -626,6 +633,9 @@ pub fn parse_remote_entries(json: &str, suffix: &str) -> Vec<(String, String)> {
         if name.len() <= suffix.len() || !name.ends_with(suffix) {
             continue;
         }
+        if crate::translations::is_missing_translation_report_name(name, suffix) {
+            continue;
+        }
         let Some(download_url) = object.get("download_url").and_then(|value| value.as_str()) else {
             continue;
         };
@@ -640,6 +650,9 @@ pub fn parse_remote_entries(json: &str, suffix: &str) -> Vec<(String, String)> {
         if !is_safe_filename(filename) {
             continue;
         }
+        if crate::translations::is_missing_translation_report_name(filename, suffix) {
+            continue;
+        }
         result.push((filename.to_string(), download_url.to_string()));
     }
     result
@@ -648,6 +661,12 @@ pub fn parse_remote_entries(json: &str, suffix: &str) -> Vec<(String, String)> {
 /// Plain-file-name check for a name taken from a download URL.
 fn is_safe_filename(name: &str) -> bool {
     if name.is_empty() || name == "." || name == ".." {
+        return false;
+    }
+    // Windows strips trailing dots and spaces from a path component, so
+    // `missing-translation.zh.json.` would alias the report.  No legitimate
+    // shipped translation or custom file name ends with either character.
+    if name.ends_with('.') || name.ends_with(' ') {
         return false;
     }
     // Reject path separators (both kinds), drive/ADS colons, NUL and any other

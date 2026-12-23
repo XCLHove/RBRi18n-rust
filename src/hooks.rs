@@ -26,7 +26,7 @@ use crate::inline_hook::{self, InlineHook};
 use crate::log;
 use crate::rbr;
 use crate::state::{self, FontSet, PendingMenuText, PendingText};
-use crate::translations::{self, TextSource};
+use crate::translations;
 
 // UCRT's implementation of `_vsnwprintf_s`; the original C++ hook calls the
 // inline wrapper around this function.  `msvcrt` is linked by rustc by
@@ -138,11 +138,12 @@ unsafe extern "thiscall" fn hook_write_text(
             return false;
         };
 
-        if let Some(translated) = translations::translate_for(TextSource::WriteText, key) {
+        if let Some(translated) = translations::translate_for(key) {
             // An existing key with an empty value is not a missing
             // translation: the C++ code's `if (!translated.empty())` is false
-            // and it falls through to the original renderer.  Do not log a
-            // miss here (translate_for already handled the missing case).
+            // and it falls through to the original renderer.  Do not report a
+            // miss here; translate_for already recorded absent keys in the
+            // per-language missing report.
             if translated.is_empty() {
                 return false;
             }
@@ -257,7 +258,7 @@ unsafe fn menu_text_core(_a1: *mut c_int, a2: i32, a3: i32, format: *const u16, 
         return;
     }
 
-    let translated = translations::translate_for(TextSource::MenuText, &key);
+    let translated = translations::translate_for(&key);
     let text_to_draw: Vec<u16> = match translated {
         Some(value) => value.encode_utf16().take_while(|&unit| unit != 0).collect(),
         None => formatted.to_vec(),

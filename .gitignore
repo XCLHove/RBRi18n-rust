@@ -11,3 +11,5 @@
 .openidea
 /RBRi18n-rust/missing-translation.json
 /RBRi18n-rust/missing-translation.json.*.tmp
+/RBRi18n-rust/missing-translation.*.json
+/RBRi18n-rust/missing-translation.*.json.*.tmp

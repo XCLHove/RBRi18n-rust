@@ -41,9 +41,9 @@ RBRi18n-rust 的提交信息与 GitHub Release 说明使用同一套规范：**C
 ### 示例
 
 ```text
-feat(translations): 新增 missing-translation.json 待翻译清单
+feat(translations): 新增按语言划分的 missing-translation.zh.json 待翻译清单
 
-- 使用空字符串记录未翻译条目
+- 使用空字符串记录未翻译条目，缺失 key 不再写入日志
 - 在启动和翻译热重载后清理已翻译的 key
 ```
 
@@ -115,8 +115,8 @@ git config commit.template .gitmessage
 
 ## 新功能
 
-- **translations:** 新增 missing-translation.json 待翻译清单（[a1b2c3d](https://github.com/XCLHove/RBRi18n-rust/commit/...)）
-  - 使用空字符串记录未翻译条目
+- **translations:** 新增按语言划分的 missing-translation.zh.json 待翻译清单（[a1b2c3d](https://github.com/XCLHove/RBRi18n-rust/commit/...)）
+  - 使用空字符串记录未翻译条目，缺失 key 不再写入日志
   - 在启动和翻译热重载后清理已翻译的 key
 
 ## 问题修复

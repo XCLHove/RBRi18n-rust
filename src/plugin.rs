@@ -124,10 +124,12 @@ fn initialize(game: *mut c_void) {
     // loaded above.
     translations::init(settings.disabled_categories.clone());
     let loaded = translations::load_dir(&i18n_dir, &settings.language);
-    // Collect keys that are still missing into a standalone work list.  This
-    // runs after the initial load so keys already translated in the active
-    // language are never reported (and stale report entries are pruned).
-    translations::enable_missing_report(&i18n_dir.join(translations::MISSING_TRANSLATION_FILE));
+    // Collect keys that are still missing into a per-language work list
+    // (`missing-translation.<Language>.json`).  This runs after the initial
+    // load so keys already translated in the active language are never
+    // reported (and stale report entries are pruned).  Missing entries are
+    // written only to this file, not to the log.
+    translations::enable_missing_report(&i18n_dir, &settings.language);
     log::write(format_args!(
         "[i18n] Loaded {loaded} local translation file(s) for language '{}'",
         settings.language

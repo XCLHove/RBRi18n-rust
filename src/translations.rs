@@ -3,7 +3,7 @@
 //! This is a port of the translation half of `RBR/HackMenuText.cpp`:
 //! `LoadTranslationFile`, `LoadTranslationDir`, the lookup code in
 //! `Hook_WriteText` / `Hook_MenuTextDraw`, and the shared missing-translation
-//! bookkeeping (`g_translations`, `g_disabledCategories`, `g_loggedMisses`).
+//! bookkeeping (`g_translations`, `g_disabledCategories`).
 //!
 //! # File format (mirrors `LoadTranslationFile`)
 //!
@@ -48,30 +48,30 @@
 //!
 //! * `Some(non_empty)` - translation found, use it;
 //! * `Some(String::new())` - the key **exists** but maps to `""`.  This is
-//!   deliberately *not* treated as missing and never logged: the C++ `WriteText`
+//!   deliberately *not* treated as missing: the C++ `WriteText`
 //!   path checks `if (!translated.empty())` and falls back to the original text,
 //!   while the `MenuText` path converts `""` into a wide string containing only
 //!   the terminating NUL (`size() == 1`, non-empty), so the original line is
 //!   swallowed and blank text is drawn.  The hooks reproduce both behaviours
 //!   from `Some("")`; returning `None` here would lose that distinction;
-//! * `None` - the key is absent.  If the key is non-empty and has not been
-//!   logged before, it is added to `logged_misses` and
-//!   `[WriteText] Missing translation: {key}` or
-//!   `[MenuText] Missing translation: {key}` is written.  An empty key never
-//!   logs.
+//! * `None` - the key is absent.  A non-empty key is added to the per-language
+//!   missing-translation report when reporting is enabled; an empty key is
+//!   ignored.
 //!
-//! `logged_misses` is shared by both `TextSource` values, exactly like the
-//! single `g_loggedMisses` set in C++: a key missed first via `WriteText` is
-//! not logged again when `MenuText` misses it (and vice versa).  The set lives
-//! in the store; [`init`] resets it together with the translations.
+//! Missing entries are **not** written to the log file.  This intentionally
+//! drops the C++ once-only `[WriteText] Missing translation: {key}` /
+//! `[MenuText] Missing translation: {key}` records: missing text is reported
+//! only through the JSON work list described below.  Diagnostic records for
+//! report read/parse/write failures are still logged.
 //!
 //! # Missing-translation report
 //!
-//! In addition to the once-only log record, missed keys are collected in the
-//! standalone `missing-translation.json` report (see
-//! [`MISSING_TRANSLATION_FILE`] and [`enable_missing_report`]).  The report is
-//! a top-level JSON object mapping each missing key to `""` (or to the
-//! non-empty translation it was last edited to) and is written with sorted
+//! Missed keys are collected in a per-language report named
+//! `missing-translation.<Language>.json` next to the translation files (for
+//! `Language=zh`: `<game root>/RBRi18n-rust/missing-translation.zh.json`; see
+//! [`missing_translation_file_name`] and [`enable_missing_report`]).  The
+//! report is a top-level JSON object mapping each missing key to `""` (or to
+//! the non-empty translation it was last edited to) and is written with sorted
 //! keys:
 //!
 //! ```json
@@ -81,13 +81,18 @@
 //! }
 //! ```
 //!
-//! The report is a maintenance work list, not a translation source: only
-//! files matching `*.<Language>.json` are loaded.  A maintainer replaces each
-//! `""` with a translation and adds the entry to a loaded translation file.
-//! Entries whose key is present in the translation table are pruned when the
-//! report is enabled and whenever [`load_file`] hot-reloads a translation
-//! file.  The report therefore accumulates keys across runs until they are
-//! translated, while already translated keys disappear automatically.
+//! The report is a maintenance work list, not a translation source.  Its name
+//! ends with `.<Language>.json`, so [`load_dir`] and the remote updater
+//! explicitly skip the generated report even though it matches the usual
+//! translation-file suffix; only other files matching `*.<Language>.json` are
+//! loaded/updated.  A maintainer replaces each `""` with a translation and
+//! adds the entry to another loaded translation file (for example a custom
+//! `User.<Language>.json`, which sorts after `Translation.<Language>.json`;
+//! the `missing-translation.<Language>.json` name is reserved for the work
+//! list).  Entries whose key is present in the translation table are pruned
+//! when the report is enabled and whenever [`load_file`] hot-reloads a
+//! translation file.  The report therefore accumulates keys across runs until
+//! they are translated, while already translated keys disappear automatically.
 //!
 //! Note that normal translation files treat `""` as an existing translation
 //! (the original three-state lookup semantics).  Do not load a worklist that
@@ -97,48 +102,71 @@
 //! The report is only read for those pending entries; a key is never taken
 //! from it as a translation.  `""` marks an untranslated entry and any
 //! non-empty string a maintainer entered is preserved across rewrites.
-//! Legacy reports using `null` are still accepted and migrated to `""` when
-//! the report is next written.  An unreadable report, invalid JSON, or a
-//! document whose structure is not a flat/categorised object of string entries
-//! (legacy `null` allowed) is left untouched for the whole run (after one log
-//! record), so hand edits cannot be lost by being silently overwritten.
+//! Legacy reports for the same language using `null` are still accepted and
+//! migrated to `""` when the report is next written.  An unreadable report,
+//! invalid JSON, or a document whose structure is not a flat/categorised
+//! object of string entries (legacy `null` allowed) is left untouched for the
+//! whole run (after one diagnostic log record), so hand edits cannot be lost
+//! by being silently overwritten.  The old shared `missing-translation.json`
+//! is no longer read or written.
 //!
 //! Thread safety: the global store is a `Mutex<TranslationStore>`; poisoned
 //! locks are recovered with `into_inner`, so a panic elsewhere can never make
 //! lookups fail.  The global [`load_file`] releases the store lock before
 //! writing a parse-error record to the log.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use serde_json::Value;
 
-/// Name of the generated missing-translation report inside the runtime
-/// directory (`<game root>/RBRi18n-rust/`).  It deliberately does not match
-/// the `*.<Language>.json` translation-file pattern.
-pub const MISSING_TRANSLATION_FILE: &str = "missing-translation.json";
+/// Prefix of the generated per-language missing-translation report file name
+/// (`missing-translation.<Language>.json`).
+pub const MISSING_TRANSLATION_PREFIX: &str = "missing-translation.";
 
-/// Which hooked rendering path is asking for a translation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TextSource {
-    /// `IRBRGame::WriteText` hook.
-    WriteText,
-    /// `sub_4728F0` menu-text draw hook.
-    MenuText,
-}
-
-impl TextSource {
-    /// Label used in `Missing translation` log records: `WriteText` / `MenuText`.
-    pub fn log_label(self) -> &'static str {
-        match self {
-            TextSource::WriteText => "WriteText",
-            TextSource::MenuText => "MenuText",
-        }
+/// Generated report file name for `language`, or `None` when `language`
+/// cannot safely form a plain file name.
+///
+/// Examples: `"zh"` -> `Some("missing-translation.zh.json")`, `"zh-Hant"` ->
+/// `Some("missing-translation.zh-Hant.json")`.  Empty/dot-only names, path
+/// separators, a drive/ADS colon, control characters and characters forbidden
+/// in Windows file names are rejected so a `Language` value can never escape
+/// the runtime directory.
+pub fn missing_translation_file_name(language: &str) -> Option<String> {
+    let unsafe_language = language.is_empty()
+        || language == "."
+        || language == ".."
+        || language.chars().any(|c| {
+            c.is_control() || matches!(c, '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*')
+        });
+    if unsafe_language {
+        return None;
     }
+    Some(format!("{MISSING_TRANSLATION_PREFIX}{language}.json"))
 }
 
-/// Pending missing-translation report behind `missing-translation.json`.
+/// Is `name` a reserved missing-translation report name for the language
+/// whose translation-file suffix is `suffix` (the suffix used by [`load_dir`],
+/// such as `.zh.json`)?
+///
+/// Every name that starts with [`MISSING_TRANSLATION_PREFIX`] and ends with
+/// `suffix` is reserved, not only the exact name generated for the current
+/// language.  This also keeps another language's report (for example
+/// `missing-translation.foo.zh.json`, generated for `Language=foo.zh`) from
+/// being loaded or downloaded after switching to `Language=zh`.  The
+/// comparison is Unicode lowercase-insensitive to match Windows' usual file
+/// name semantics as closely as practical.
+///
+/// Used by both [`load_dir`] and the remote updater to keep generated reports
+/// out of translation loading/updating.
+pub fn is_missing_translation_report_name(name: &str, suffix: &str) -> bool {
+    let name = name.to_lowercase();
+    name.starts_with(MISSING_TRANSLATION_PREFIX) && name.ends_with(&suffix.to_lowercase())
+}
+
+/// Pending per-language missing-translation report behind
+/// `missing-translation.<Language>.json`.
 ///
 /// `entries` maps each missing key to the value currently stored in the
 /// report: `""` is the generated placeholder for an untranslated key, and a
@@ -149,11 +177,28 @@ struct MissingReport {
     path: Option<PathBuf>,
     entries: BTreeMap<String, String>,
     /// `false` after a read/parse error: keep the existing file untouched for
-    /// this run and only keep logging misses.
+    /// this run (missing keys are then neither written nor logged).
     writable: bool,
 }
 
 impl MissingReport {
+    /// Whether `path` names the currently active report (same file name,
+    /// case-insensitive).  Used as a last line of defence so the generated
+    /// work list can never be loaded as a translation file, even through a
+    /// direct [`load_file`] call.
+    fn is_active_report_path(&self, path: &Path) -> bool {
+        let Some(report_path) = &self.path else {
+            return false;
+        };
+        match (report_path.file_name(), path.file_name()) {
+            (Some(report), Some(candidate)) => {
+                report.to_string_lossy().to_lowercase()
+                    == candidate.to_string_lossy().to_lowercase()
+            }
+            _ => false,
+        }
+    }
+
     /// Point at `path` (or `None` to disable reporting), load pending entries
     /// from an existing report, and prune entries now present in
     /// `translations`.
@@ -289,7 +334,7 @@ impl MissingReport {
         let file_name = path
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or(MISSING_TRANSLATION_FILE);
+            .unwrap_or("missing-translation.report.json");
         let tmp_path = path.with_file_name(format!("{}.{}.tmp", file_name, std::process::id()));
         if let Err(err) = std::fs::write(&tmp_path, &bytes) {
             let _ = std::fs::remove_file(&tmp_path);
@@ -387,14 +432,13 @@ fn json_type_name(value: &Value) -> &'static str {
 }
 
 /// A standalone translation map with its own disabled-category set and
-/// once-only missing-key log.  The running plugin uses the process-global
+/// per-language missing-report.  The running plugin uses the process-global
 /// instance behind [`init`] / [`translate_for`] / [`load_file`] /
 /// [`load_dir`].
 #[derive(Debug, Default)]
 pub struct TranslationStore {
     map: HashMap<String, String>,
     disabled: BTreeSet<String>,
-    logged_misses: HashSet<String>,
     missing: MissingReport,
 }
 
@@ -404,7 +448,6 @@ impl TranslationStore {
         Self {
             map: HashMap::new(),
             disabled,
-            logged_misses: HashSet::new(),
             missing: MissingReport::default(),
         }
     }
@@ -500,23 +543,17 @@ impl TranslationStore {
         Ok(accepted)
     }
 
-    /// Look up `key` for `source`; see the module docs for the three states
-    /// (`Some(non-empty)`, `Some("")`, `None` + once-only miss log).
-    ///
-    /// This method writes the miss log itself (through [`crate::log::write`]),
-    /// exactly like the lookup blocks in the C++ hooks did through `FormatLog`.
-    pub fn translate_for(&mut self, source: TextSource, key: &str) -> Option<String> {
+    /// Look up `key`; see the module docs for the three states (`Some(non-empty)`,
+    /// `Some("")`, `None`).  A non-empty missing key is recorded in the enabled
+    /// per-language report; it is deliberately **not** written to the log file
+    /// (unlike the C++ once-only `Missing translation` records).
+    pub fn translate_for(&mut self, key: &str) -> Option<String> {
         if let Some(translated) = self.map.get(key) {
-            // Found - including the empty-string translation.  Never log a
+            // Found - including the empty-string translation.  Never report a
             // miss for a key that exists.
             return Some(translated.clone());
         }
-        if !key.is_empty() && self.logged_misses.insert(key.to_owned()) {
-            crate::log::write(format_args!(
-                "[{}] Missing translation: {}",
-                source.log_label(),
-                key
-            ));
+        if !key.is_empty() {
             self.missing.record(key);
         }
         None
@@ -541,39 +578,45 @@ fn lock_global() -> MutexGuard<'static, TranslationStore> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// (Re)initialize the global store with a fresh map, a fresh `logged_misses`
-/// set, no missing report and the given disabled categories.
+/// (Re)initialize the global store with a fresh map, no missing report and the
+/// given disabled categories.
 ///
 /// The runtime calls this before loading local files.  Calling it again (e.g.
-/// after the INI changed) discards all previously loaded
-/// translations, miss-log history and missing-report configuration, mirroring
-/// a fresh `LoadTranslations` run starting from empty globals.  Call
-/// [`enable_missing_report`] after loading the initial translation files.
+/// after the INI changed) discards all previously loaded translations and
+/// missing-report configuration, mirroring a fresh `LoadTranslations` run
+/// starting from empty globals.  Call [`enable_missing_report`] after loading
+/// the initial translation files.
 pub fn init(disabled: BTreeSet<String>) {
     let mut store = lock_global();
     *store = TranslationStore::new(disabled);
 }
 
-/// Enable the standalone missing-translation report at `path`.
+/// Enable the per-language missing-translation report for `language` inside
+/// `i18n_dir`: `<i18n_dir>/missing-translation.<Language>.json` (for example
+/// `<game root>/RBRi18n-rust/missing-translation.zh.json`; see
+/// [`missing_translation_file_name`]).  The runtime calls this once, after
+/// [`init`] and the initial [`load_dir`].
 ///
-/// The runtime calls this once, after [`init`] and the initial [`load_dir`],
-/// with `<game root>/RBRi18n-rust/missing-translation.json` (see
-/// [`MISSING_TRANSLATION_FILE`]).  An existing report is read so pending keys
-/// and any values already entered by a maintainer survive across runs; keys
-/// that are now available in the translation table are pruned immediately.
-/// Passing a path after reporting was already enabled replaces the report.
+/// An existing report for this language is read so pending keys and any
+/// values already entered by a maintainer survive across runs; keys that are
+/// now available in the translation table are pruned immediately.  The
+/// generated report is itself excluded from translation loading.
 ///
+/// If `language` cannot form a safe plain file name, reporting is disabled.
 /// If an existing report cannot be read or parsed, the failure is logged once
-/// and the file is left untouched for this run (misses are still logged and
-/// returned as before).  All report I/O errors are logged and never panic or
-/// affect rendering.
-pub fn enable_missing_report(path: &Path) {
+/// and the file is left untouched for this run; missing keys are then neither
+/// written nor logged (missing entries are never logged).  Report I/O errors
+/// are logged and never panic or affect rendering.
+pub fn enable_missing_report(i18n_dir: &Path, language: &str) {
+    let path = missing_translation_file_name(language).map(|name| i18n_dir.join(name));
     let mut store = lock_global();
-    store.configure_missing_report(Some(path));
+    store.configure_missing_report(path.as_deref());
 }
 
 /// Load every regular file in `dir` whose name is longer than and ends with
-/// `.{lang}.json`, in ascending file-name order, merging into the global store.
+/// `.{lang}.json`, excluding the generated per-language missing report
+/// (`missing-translation.<Language>.json`), in ascending file-name order,
+/// merging into the global store.
 ///
 /// Files are not cleared first: entries loaded from a previous call remain
 /// unless overwritten (the C++ never cleared `g_translations` either, apart
@@ -603,7 +646,10 @@ pub fn load_dir(dir: &Path, lang: &str) -> usize {
         // become U+FFFD.  A valid suffix is still recognised when it follows an
         // undecodable prefix.  All shipped translation names are ASCII.
         let name = file_name.to_string_lossy();
-        if name.len() > suffix.len() && name.ends_with(&suffix) {
+        if name.len() > suffix.len()
+            && name.ends_with(&suffix)
+            && !is_missing_translation_report_name(&name, &suffix)
+        {
             candidates.push((file_name, path));
         }
     }
@@ -627,7 +673,14 @@ pub fn load_dir(dir: &Path, lang: &str) -> usize {
 /// silent about them (it silently ignored missing/unopenable files).  After a
 /// successful merge, pending entries in the enabled missing-translation report
 /// whose keys are now available are pruned and the report is rewritten.
+///
+/// The active per-language missing report is never loaded: it returns `false`
+/// without a log record or translation change.  [`load_dir`] and the remote
+/// updater additionally filter generated report names before calling here.
 pub fn load_file(path: &Path) -> bool {
+    if lock_global().missing.is_active_report_path(path) {
+        return false;
+    }
     load_file_global(path).is_ok()
 }
 
@@ -640,7 +693,7 @@ fn load_file_global(path: &Path) -> Result<usize, String> {
         let result = store.load_file(path);
         if result.is_ok() {
             // A hot reload may have supplied translations for keys that are
-            // still listed in missing-translation.json.
+            // still listed in the active language's missing report.
             store.prune_missing_report();
         }
         result
@@ -654,14 +707,13 @@ fn load_file_global(path: &Path) -> Result<usize, String> {
     result
 }
 
-/// Look up `key` in the global store for `source`.
+/// Look up `key` in the global store.
 ///
 /// Identical semantics to [`TranslationStore::translate_for`]: `Some(non-empty)`
-/// = found, `Some("")` = present but empty (no miss log), `None` = missing
-/// (once-only `[WriteText]` / `[MenuText] Missing translation: {key}` log when
-/// the key is non-empty; also added to the missing-translation report when it
-/// is enabled).
-pub fn translate_for(source: TextSource, key: &str) -> Option<String> {
+/// = found, `Some("")` = present but empty, `None` = missing.  A non-empty
+/// missing key is added to the enabled per-language missing-translation report;
+/// no missing-entry log record is written.
+pub fn translate_for(key: &str) -> Option<String> {
     let mut store = lock_global();
-    store.translate_for(source, key)
+    store.translate_for(key)
 }
