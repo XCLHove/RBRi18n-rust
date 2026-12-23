@@ -1,0 +1,13 @@
+/target/
+/Release/
+/dist/
+/release-notes.md
+*.pdb
+*.ilk
+*.exp
+*.lib
+.vscode
+.idea
+.openidea
+/RBRi18n-rust/missing-translation.json
+/RBRi18n-rust/missing-translation.json.*.tmp

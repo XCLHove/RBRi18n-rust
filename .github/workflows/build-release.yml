@@ -1,0 +1,69 @@
+name: Build & Release
+
+# Push a tag such as v1.0.0 to build, package and publish a GitHub Release
+# for RBRi18n-rust. The uploaded asset is Release/RBRi18n-rust-v<version>.zip.
+# Release notes are generated from the commits since the previous v* tag by
+# scripts/release-notes.ps1 (Conventional Commit format, see CONTRIBUTING.md).
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Full history and tags are required to find the previous release tag
+          # and generate release notes from the commits in between.
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Rust toolchain (stable + i686 target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-msvc
+
+      - name: Show toolchain versions
+        shell: pwsh
+        run: |
+          rustc --version
+          cargo --version
+          rustup target list --installed
+          if (-not (Test-Path -LiteralPath 'Cargo.toml')) { throw 'Cargo.toml not found in the repository root.' }
+
+      - name: Build release DLL
+        shell: pwsh
+        run: .\scripts\build.ps1 -Configuration Release
+
+      - name: Extract version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag -replace '^[vV]', ''
+          if ([string]::IsNullOrWhiteSpace($version)) { throw "Could not extract a version from tag '$tag'." }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Release version: $version"
+
+      - name: Package release zip
+        shell: pwsh
+        run: .\scripts\package.ps1 -Version '${{ steps.version.outputs.version }}' -SkipBuild
+
+      - name: Generate release notes from commits
+        shell: pwsh
+        run: .\scripts\release-notes.ps1 -Version '${{ steps.version.outputs.version }}' -Tag '${{ github.ref_name }}' -OutputPath 'release-notes.md'
+
+      - name: Upload zip to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: RBRi18n-rust ${{ github.ref_name }}
+          files: Release/RBRi18n-rust-v${{ steps.version.outputs.version }}.zip
+          # Standardized notes are built from commit messages by the previous
+          # step; do not replace them with GitHub's generic auto-generated notes.
+          body_path: release-notes.md

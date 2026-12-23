@@ -1,0 +1,15 @@
+# <type>(<scope>)!: <summary>
+#
+# Conventional Commits 中文标题（必填）。示例：
+#   feat(translations): 新增 missing-translation.json 待翻译清单
+#   fix(updater): 下载内容不是合法 JSON 时保留旧文件
+#
+# type : feat | fix | perf | refactor | docs | build | ci | test | style | chore | revert
+# scope: plugin | hooks | font | translations | updater | config | log | build | release | docs | deps
+# 标题使用中文祈使语气，不超过 72 个字符，末尾不加句号。
+#
+# 正文（可选）：说明做了什么、为什么；以 "- " 或 "* " 开头的行会成为 release notes 的子项。
+# 破坏性变更：标题加 "!"，或在正文写 "BREAKING CHANGE: ..."。
+# 提交文本在 release notes 中按纯文本显示（Markdown 特殊字符会被转义）。
+#
+# 完整规范、示例与发布流程见 CONTRIBUTING.md。

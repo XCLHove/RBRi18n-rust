@@ -1,0 +1,11 @@
+[build]
+# RBR is a 32-bit process. Building with a plain `cargo build --release`
+# therefore produces a DLL that can actually be loaded by the game.
+target = "i686-pc-windows-msvc"
+
+[target.i686-pc-windows-msvc]
+# Match the original Release C++ build (/MT): link the CRT statically so the
+# plugin does not require VCRUNTIME140.dll / a VC++ redistributable to be
+# installed alongside Richard Burns Rally.  All dependencies (including the
+# pure-Rust detour/iced-x86 hook engine) use the same static CRT.
+rustflags = ["-C", "target-feature=+crt-static"]
