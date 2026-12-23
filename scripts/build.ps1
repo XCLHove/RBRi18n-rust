@@ -146,6 +146,32 @@ catch {
     Fail ("Could not verify the PE header of {0}: {1}" -f $dllPath, $_.Exception.Message)
 }
 
+# The RBR launcher displays the plugin version from the DLL's PE version
+# resource. build.rs embeds FileVersion/ProductVersion from Cargo.toml, so make
+# sure the staged artifact really carries them (and that the two versions did
+# not drift apart). Fail here instead of silently publishing a blank version.
+$packageVersion = $null
+$inPackageSection = $false
+foreach ($line in Get-Content -LiteralPath $CargoToml) {
+    if ($line -match '^\s*\[([^\]]+)\]\s*$') {
+        $inPackageSection = ($Matches[1] -eq 'package')
+        continue
+    }
+    if ($inPackageSection -and $line -match '^\s*version\s*=\s*"([^"]+)"\s*$') {
+        $packageVersion = $Matches[1]
+        break
+    }
+}
+if (-not $packageVersion -or $packageVersion -notmatch '^\d+\.\d+\.\d+$') {
+    Fail ("Could not read a MAJOR.MINOR.PATCH version from {0}" -f $CargoToml)
+}
+$expectedFileVersion = "{0}.0" -f $packageVersion
+$versionInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($dllPath)
+if ($versionInfo.FileVersion -ne $expectedFileVersion -or
+    $versionInfo.ProductVersion -ne $expectedFileVersion) {
+    Fail ("The DLL version resource does not match Cargo.toml. Expected FileVersion/ProductVersion '{0}', got FileVersion '{1}' and ProductVersion '{2}'." -f $expectedFileVersion, $versionInfo.FileVersion, $versionInfo.ProductVersion)
+}
+
 Write-Host ''
 Write-Host 'Build succeeded.' -ForegroundColor Green
 Write-Host ("  Configuration : {0}" -f $Configuration)
@@ -153,4 +179,6 @@ Write-Host ("  Cargo DLL     : {0}" -f $built.FullName)
 Write-Host ("  Product DLL   : {0}" -f $dll.FullName)
 Write-Host ("  Size          : {0:N0} bytes ({1:N1} KiB)" -f $dll.Length, ($dll.Length / 1KB))
 Write-Host ("  Architecture  : i386 (PE machine 0x014C)")
+Write-Host ("  FileVersion   : {0}" -f $versionInfo.FileVersion)
+Write-Host ("  ProductVersion: {0}" -f $versionInfo.ProductVersion)
 exit 0
