@@ -33,7 +33,7 @@
 //!   [`crate::config`] for the INI parsing rules.
 //! * **WinHTTP + User-Agent.**  The C++ used `URLDownloadToFileA`, which sends
 //!   no `User-Agent`; `api.github.com` rejects such requests with HTTP 403.
-//!   We use WinHTTP, always send `User-Agent: RBRi18n-rust/1.1.0` and an
+//!   We use WinHTTP, always send `User-Agent: RBRi18n-rust/1.1.1` and an
 //!   `Accept` header (plus `X-GitHub-Api-Version` for API calls, which Gitee
 //!   ignores), and set explicit resolve/connect/send/receive timeouts so a
 //!   stalled network cannot leave a thread hanging forever.
@@ -144,7 +144,7 @@ pub const STARTUP_DELAY: Duration = Duration::from_secs(5);
 
 /// User-Agent sent with every request.  Required by the GitHub API (the
 /// original's `URLDownloadToFileA` did not send one, so the API refused it).
-pub const USER_AGENT: &str = "RBRi18n-rust/1.1.0";
+pub const USER_AGENT: &str = "RBRi18n-rust/1.1.1";
 
 /// Name of the background update thread.
 pub const UPDATE_THREAD_NAME: &str = "RBRi18n-rust-Update";

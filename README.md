@@ -90,11 +90,11 @@ ColorHeading=FFFFFFFF
 
 - Windows 10/11.
 - Rust stable (1.88+) with the `i686-pc-windows-msvc` target.
-- MSVC Build Tools (including the x86 linker and the Windows SDK). Build-time only: no VC++ runtime is needed at run time, no DirectX SDK is needed, and there is no C source to compile.
+- MSVC Build Tools (including the x86 linker and the Windows SDK; the build script uses the SDK's `rc.exe` to embed the DLL version resource). Build-time only: no VC++ runtime is needed at run time, no DirectX SDK is needed, and there is no C source to compile.
 
 `.cargo/config.toml` selects `i686-pc-windows-msvc` by default and enables the static CRT (`+crt-static`).
 
-The current version is `1.1.0`; the repository does not keep automated tests, and the build and packaging scripts run no test step.
+The current version is `1.1.1`; the DLL embeds a PE version resource (file version and product version `1.1.1.0`), so the launcher displays `RBRi18n-rust (1.1.1.0)`. The repository does not keep automated tests, and the build and packaging scripts run no test step.
 
 ### Build
 
@@ -122,10 +122,10 @@ Output: `Release\RBRi18n-rust.dll` (32-bit PE).
 ### Packaging
 
 ```powershell
-pwsh -File scripts\package.ps1 -Version 1.1.0
+pwsh -File scripts\package.ps1 -Version 1.1.1
 ```
 
-Output: `Release\RBRi18n-rust-v1.1.0.zip`, containing:
+Output: `Release\RBRi18n-rust-v1.1.1.zip`, containing:
 
 ```
 Plugins\RBRi18n-rust.dll
