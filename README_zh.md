@@ -10,8 +10,6 @@ RBRi18n-rust 是 **Richard Burns Rally（RBR）** 的 32 位国际化插件，�
 - 翻译与日志目录：`<游戏根目录>\RBRi18n-rust\`
 - 日志：`<游戏根目录>\RBRi18n-rust\RBRi18n-rust.log`
 - 仅支持 32 位 RBR（`i686-pc-windows-msvc`）。
-- 运行时标识为 `RBRi18n-rust`：配置节为 `[RBRi18n-rust]`，旧的 `[RBRi18n]`、`RBRi18n\` 和 `RBRi18n.dll` 不再使用。
-- 当前版本：`1.1.0`。
 
 ## 原项目仓库地址
 

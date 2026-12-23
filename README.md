@@ -10,8 +10,6 @@ RBRi18n-rust is a 32-bit internationalization plugin for **Richard Burns Rally (
 - Translation and log directory: `<game root>\RBRi18n-rust\`
 - Log: `<game root>\RBRi18n-rust\RBRi18n-rust.log`
 - Only 32-bit RBR is supported (`i686-pc-windows-msvc`).
-- Runtime identifiers use `RBRi18n-rust`: the INI section is `[RBRi18n-rust]`; the old `[RBRi18n]`, `RBRi18n\` and `RBRi18n.dll` are no longer used.
-- Current version: `1.1.0`.
 
 ## Original project repository
 
