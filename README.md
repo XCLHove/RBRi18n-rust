@@ -11,7 +11,7 @@ RBRi18n-rust is a 32-bit internationalization plugin for **Richard Burns Rally (
 - Log: `<game root>\RBRi18n-rust\RBRi18n-rust.log`
 - Only 32-bit RBR is supported (`i686-pc-windows-msvc`).
 - Runtime identifiers use `RBRi18n-rust`: the INI section is `[RBRi18n-rust]`; the old `[RBRi18n]`, `RBRi18n\` and `RBRi18n.dll` are no longer used.
-- Current version: `1.1.0` (version prepared; the `v1.1.0` GitHub Release is pending publication).
+- Current version: `1.1.0`.
 
 ## Original project repository
 
@@ -96,7 +96,7 @@ ColorHeading=FFFFFFFF
 
 `.cargo/config.toml` selects `i686-pc-windows-msvc` by default and enables the static CRT (`+crt-static`).
 
-The current version is `1.1.0`; the `v1.1.0` tag and GitHub Release have not yet been published (the latest published release is `v1.0.0`). The repository does not keep automated tests, and the build and packaging scripts run no test step.
+The current version is `1.1.0`; the repository does not keep automated tests, and the build and packaging scripts run no test step.
 
 ### Build
 

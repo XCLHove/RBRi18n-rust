@@ -79,7 +79,7 @@ git config commit.template .gitmessage
 
 ## 发布流程
 
-> 发布状态（2026-12-23）：`v1.0.0` 已完成首次发布并实跑过该 workflow；`v1.1.0` 目前只完成版本号与发布文档准备（工作区改动，尚未提交、打标签或推送）。`v1.1.0` 的 Actions 运行、Release、CI 资产大小/SHA-256、发布日期与 release notes 正文均待发布成功后验证并回填（`V1.1.0-CI`）。
+> 发布状态（2026-12-23）：`v1.0.0` 首次发布与 `v1.1.0` 增量发布均已实跑成功。`v1.1.0` 的版本提交为 `d1914f6`（`chore(release): 发布 RBRi18n-rust 1.1.0`），附注标签 `v1.1.0`；GitHub Actions run [51372345100](https://github.com/XCLHove/RBRi18n-rust/actions/runs/51372345100)（`Build & Release`，success，全部步骤 success、无测试步骤）创建了 GitHub Release [RBRi18n-rust v1.1.0](https://github.com/XCLHove/RBRi18n-rust/releases/tag/v1.1.0)（id 494825872，published 2026-12-23 15:45:19 UTC），上传 CI clean 构建的 `RBRi18n-rust-v1.1.0.zip`（777,668 B，SHA-256 `b972f0ca…`；内含 CI DLL 833,536 B，SHA-256 `61254b64…`），与本地构建（zip 776,964 B / DLL 838,144 B）不同，以 Release 资产为准；Gitee 镜像 `main` 与 tag `v1.1.0` 已同步到 `d1914f6`。详细记录见 [docs/ANALYSIS.md](docs/ANALYSIS.md) §10.4 与 [docs/PARITY.md](docs/PARITY.md) §8.1。
 
 1. 同步版本号并构建、打包：
 
@@ -106,37 +106,47 @@ git config commit.template .gitmessage
    - 运行 `scripts/release-notes.ps1`，从**上一个 `v*` 标签到当前标签**之间的非合并提交生成中文 release notes；`v1.0.0` 为首次发布（使用当前标签的全部提交），`v1.1.0` 为 `v1.0.0` 之后的增量发布（使用 `v1.0.0...v1.1.0` 之间的提交）。
    - 创建 GitHub Release，发布标题为 `RBRi18n-rust v<version>`，正文为生成的 release notes，并上传 zip。
 
-   `v1.0.0` 首次发布已实跑成功；`v1.1.0` 的这次运行尚未触发，属于待发布/待验证项，不要提前写入 run id、资产大小/哈希或正文。
+   `v1.0.0` 首次发布与 `v1.1.0` 增量发布均已实跑成功；`v1.1.0` 的 run 为 51372345100，正文按 `v1.0.0...v1.1.0` 的 3 个提交生成（`## 新功能` + `## 维护`），实际内容见下文。
 
 ### Release notes 格式
 
-`scripts/release-notes.ps1` 输出的正文结构固定。以下仅为格式示例（日期与短哈希为占位，示例只摘录一条新功能；`v1.1.0` 的真实 release notes 正文、实际发布日期与完整条目以打标签后脚本生成的结果为准，待发布后回填 `V1.1.0-CI`）：
+`scripts/release-notes.ps1` 输出的正文结构固定。以下为 `v1.1.0` 实际生成的 release notes 正文（对应 run 51372345100 与 Release `RBRi18n-rust v1.1.0`，2026-12-23；共 1136 字符，2 个 `##` 分组；此处为脚本输出的 Markdown 源文，HTML 实体与反斜杠转义按原样保留，GitHub Release 渲染后显示为对应字符）：
 
 ```markdown
 # RBRi18n-rust v1.1.0
 
-发布日期：<YYYY-MM-DD>
+发布日期：2026-12-23
 
 ## 新功能
 
-- **translations:** 新增按语言划分的 missing-translation.zh.json 待翻译清单（[a1b2c3d](https://github.com/XCLHove/RBRi18n-rust/commit/...)）
-  - 使用空字符串记录未翻译条目，缺失 key 不再写入日志
-  - 在启动和翻译热重载后清理已翻译的 key
+- **translations:** 缺失翻译按语言写入清单且不再写日志 ([8fcb14f](https://github.com/XCLHove/RBRi18n-rust/commit/8fcb14fc88fa32a2e15bff304294fd896e620484))
+  - 移除 WriteText 与 MenuText 的缺失翻译日志及跨路径去重集合
+  - 按 Language 写入 missing-translation.&lt;Language&gt;.json，各语言清单相互独立
+  - 加载与自动更新跳过保留清单名，防止占位条目被当成翻译；自定义覆盖文件改用 User.&lt;Language&gt;.json
+  - 补充活动清单直接加载兜底与更新器文件名别名加固，同步 .gitignore 与全部文档
+- **updater:** 支持关闭自动更新并增加 Gitee 镜像回退 ([885057a](https://github.com/XCLHove/RBRi18n-rust/commit/885057a7c4feb4a892828b778c66a0873016c149))
+  - 新增 AutoUpdate 配置项（默认 true），禁用后只跳过更新线程，本地翻译照常加载
+  - 将主更新源切换为 XCLHove/RBRi18n-rust，失败后整批回退 Gitee 镜像
+  - 单源先下载并校验全部文件，再逐文件原子替换，避免下载或校验失败污染本地
+  - 补充回退、全失败与禁用日志，同步中英文 README、CONTRIBUTING、ANALYSIS 与 PARITY
 
-## 问题修复
+## 维护
 
-...
+- **release:** 发布 RBRi18n-rust 1.1.0 ([d1914f6](https://github.com/XCLHove/RBRi18n-rust/commit/d1914f6174510b9cf7dccba9b6b9558f0779222d))
+  - 版本号升级为 1.1.0，同步 USER\_AGENT、打包脚本与发布工作流示例
+  - 收录可关闭自动更新与 Gitee 镜像回退、按语言缺失翻译清单且不再写日志
+  - 更新 README、CONTRIBUTING、ANALYSIS 与 PARITY 的 1.1.0 版本、本地产物与待发布记录
 
 **完整变更记录**：https://github.com/XCLHove/RBRi18n-rust/compare/v1.0.0...v1.1.0
 ```
 
 - 分组顺序：破坏性变更、新功能、问题修复、性能优化、重构、文档、构建、CI/CD、测试、样式、维护、回滚、其他变更；没有条目的分组会被省略。
 - 每条包含 scope（如有）、中文摘要以及指向提交的短哈希链接；正文中的 `- ` / `* ` 行作为子项保留。
-- `v1.0.0` 为首次发布（没有 previous tag），`完整变更记录` 指向当前标签的提交列表；`v1.1.0` 的 previous tag 为 `v1.0.0`，因此指向 `compare/v1.0.0...v1.1.0`。
+- `v1.0.0` 为首次发布（没有 previous tag），`完整变更记录` 指向当前标签的提交列表；`v1.1.0` 的 previous tag 为 `v1.0.0`，真实 CI 已按 `v1.0.0...v1.1.0` 区间生成上述 3 个提交（`885057a`、`8fcb14f`、`d1914f6`）的 release notes，`完整变更记录` 指向 `compare/v1.0.0...v1.1.0`。
 - 可在本地预览（未打标签时会回退到 `HEAD`）：
 
   ```powershell
   pwsh -File scripts\release-notes.ps1 -Version 1.1.0 -Tag v1.1.0 -OutputPath release-notes.md
   ```
 
-  `v1.1.0` 尚未打标签时，脚本会回退到 `HEAD` 并给出提示；`release-notes.md` 已列入 `.gitignore`，不随仓库提交。
+  `v1.1.0` 已打标签，本地预览与 CI 一样使用 `v1.0.0...v1.1.0` 区间；未打标签的新版本会回退到 `HEAD` 并给出提示。`release-notes.md` 已列入 `.gitignore`，不随仓库提交。
