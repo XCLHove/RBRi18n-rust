@@ -628,11 +628,24 @@ pub fn enable_missing_report(i18n_dir: &Path, language: &str) {
 /// unreadable directory returns 0.
 pub fn load_dir(dir: &Path, lang: &str) -> usize {
     let suffix = format!(".{lang}.json");
-    let reader = match std::fs::read_dir(dir) {
-        Ok(reader) => reader,
+    let candidates = match translation_files(dir, &suffix) {
+        Ok(candidates) => candidates,
         Err(_) => return 0,
     };
 
+    let mut total = 0usize;
+    for path in candidates {
+        if let Ok(count) = load_file_global(&path) {
+            total += count;
+        }
+    }
+    total
+}
+
+/// Regular files in `dir` that [`load_dir`] loads for `suffix`, in ascending
+/// file-name order.
+fn translation_files(dir: &Path, suffix: &str) -> std::io::Result<Vec<PathBuf>> {
+    let reader = std::fs::read_dir(dir)?;
     let mut candidates: Vec<(std::ffi::OsString, PathBuf)> = Vec::new();
     for entry in reader.flatten() {
         let path = entry.path();
@@ -647,22 +660,54 @@ pub fn load_dir(dir: &Path, lang: &str) -> usize {
         // undecodable prefix.  All shipped translation names are ASCII.
         let name = file_name.to_string_lossy();
         if name.len() > suffix.len()
-            && name.ends_with(&suffix)
-            && !is_missing_translation_report_name(&name, &suffix)
+            && name.ends_with(suffix)
+            && !is_missing_translation_report_name(&name, suffix)
         {
             candidates.push((file_name, path));
         }
     }
     // Deterministic load order (the C++ relied on directory_iterator order).
     candidates.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(candidates.into_iter().map(|(_, path)| path).collect())
+}
 
-    let mut total = 0usize;
-    for (_, path) in candidates {
-        if let Ok(count) = load_file_global(&path) {
-            total += count;
+/// Replace the global translation table with a fresh load of only `path`, then
+/// prune the missing-translation report.  Used by the local file watcher for
+/// `Translation.<Language>.json`.
+///
+/// Other files (`User.<Language>.json`, other `*.<Language>.json` files) are
+/// not read: after a hot reload the table contains exactly the watched file's
+/// entries.  A key absent from `path` therefore has no translation and the
+/// game displays its original text, even if another file defines that key.
+/// When `path` no longer exists the table is replaced with an empty one.
+///
+/// The load is staged in a separate store and only swapped in when the file
+/// parses, so invalid JSON or an unreadable file leaves the last good table and
+/// the report untouched.  The disabled-category set and the configured
+/// missing-translation report survive the swap.  Returns the number of entries
+/// accepted; on failure returns the same log-ready `[i18n] ...` message as
+/// [`TranslationStore::load_file`], and nothing is modified.
+pub fn reload_file(path: &Path) -> Result<usize, String> {
+    let mut store = lock_global();
+    // `TranslationStore::new` starts with a fresh missing report, which stays
+    // disabled in `staged`; the live report is kept on `store`.
+    let mut staged = TranslationStore::new(store.disabled.clone());
+    let count = match staged.load_file(path) {
+        Ok(count) => count,
+        Err(message) => {
+            let missing = matches!(
+                std::fs::metadata(path),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound
+            );
+            if !missing {
+                return Err(message);
+            }
+            0
         }
-    }
-    total
+    };
+    store.map = staged.map;
+    store.prune_missing_report();
+    Ok(count)
 }
 
 /// Load one file into the global store and return whether it was applied.

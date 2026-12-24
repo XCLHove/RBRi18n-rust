@@ -23,6 +23,7 @@ use crate::rbr;
 use crate::state;
 use crate::translations;
 use crate::updater;
+use crate::watcher;
 
 static PLUGIN_NAME: &[u8] = b"RBRi18n-rust\0";
 
@@ -139,6 +140,9 @@ fn initialize(game: *mut c_void) {
         i18n_dir.clone(),
         settings.auto_update,
     );
+    // Watch only Translation.<Language>.json and rebuild the translation table
+    // from disk whenever it changes.  This is independent of AutoUpdate.
+    watcher::spawn(i18n_dir.clone(), settings.language.clone());
 
     // Create fonts and install all hooks.
     hooks::install();
@@ -173,6 +177,7 @@ unsafe extern "thiscall" fn plugin_destroy(this: *mut Plugin, flags: u32) {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        watcher::stop();
         hooks::uninstall();
     }));
     // Clear the singleton before freeing so a later RBR_CreatePlugin does not

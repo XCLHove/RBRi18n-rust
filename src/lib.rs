@@ -26,6 +26,7 @@ mod rbr;
 mod state;
 mod translations;
 mod updater;
+mod watcher;
 
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
