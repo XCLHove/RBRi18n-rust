@@ -17,7 +17,7 @@ use std::env;
 const PLUGIN_NAME: &str = "RBRi18n-rust";
 
 /// Return the package version as the four numeric components required by
-/// `FILEVERSION` / `PRODUCTVERSION`, e.g. `1.2.0` -> `1.2.0.0`.
+/// `FILEVERSION` / `PRODUCTVERSION`, e.g. `1.2.1` -> `1.2.1.0`.
 ///
 /// Release versions are plain `MAJOR.MINOR.PATCH`; rejecting other forms here
 /// avoids silently embedding a zeroed or mismatched version resource.
