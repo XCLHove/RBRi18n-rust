@@ -1,6 +1,6 @@
 name: Build & Release
 
-# Push a tag such as v1.1.1 to build, package and publish a GitHub Release
+# Push a tag such as v1.2.0 to build, package and publish a GitHub Release
 # for RBRi18n-rust. The uploaded asset is Release/RBRi18n-rust-v<version>.zip.
 # Release notes are generated from the commits since the previous v* tag by
 # scripts/release-notes.ps1 (Conventional Commit format, see CONTRIBUTING.md).

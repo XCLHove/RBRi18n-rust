@@ -1,6 +1,6 @@
 [package]
 name = "rbri18n-rust"
-version = "1.1.1"
+version = "1.2.0"
 edition = "2021"
 rust-version = "1.88"
 description = "RBRi18n-rust: a Rust reimplementation of the RBRi18n plugin for Richard Burns Rally"

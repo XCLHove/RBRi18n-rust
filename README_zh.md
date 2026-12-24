@@ -95,7 +95,7 @@ ColorHeading=FFFFFFFF
 
 项目已通过 `.cargo/config.toml` 默认指定 `i686-pc-windows-msvc` 并启用静态 CRT（`+crt-static`）。
 
-当前版本为 `1.1.1`；DLL 内嵌 PE 版本资源（文件版本与产品版本均为 `1.1.1.0`），启动器会显示为 `RBRi18n-rust (1.1.1.0)`。仓库不保留自动化测试，构建与打包脚本不执行测试步骤。
+当前版本为 `1.2.0`；DLL 内嵌 PE 版本资源（文件版本与产品版本均为 `1.2.0.0`），启动器会显示为 `RBRi18n-rust (1.2.0.0)`。仓库不保留自动化测试，构建与打包脚本不执行测试步骤。
 
 ### 构建
 
@@ -123,10 +123,10 @@ pwsh -File scripts\build.ps1 -Configuration Debug
 ### 打包
 
 ```powershell
-pwsh -File scripts\package.ps1 -Version 1.1.1
+pwsh -File scripts\package.ps1 -Version 1.2.0
 ```
 
-输出 `Release\RBRi18n-rust-v1.1.1.zip`，包内布局：
+输出 `Release\RBRi18n-rust-v1.2.0.zip`，包内布局：
 
 ```
 Plugins\RBRi18n-rust.dll
